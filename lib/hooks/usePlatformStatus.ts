@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getMaintenancePeriodsAction,
   getPlatformStatusAction,
+  updatePlatformFeaturesAction,
   updatePlatformStatusAction,
 } from '@/lib/actions/platformStatusSettings';
 import { verifyTotpCode } from '@/lib/auth/verifyTotp';
@@ -12,9 +13,10 @@ import { ActionError } from '@/lib/api/actionResult';
 import {
   isNetworkFailure,
   PLATFORM_STATUS_NETWORK_MESSAGE,
+  platformFeaturesErrorMessage,
   platformStatusErrorMessage,
 } from '@/lib/utils/platformStatus';
-import type { PlatformStatusInput } from '@/lib/types/platformStatus';
+import type { PlatformFeaturesInput, PlatformStatusInput } from '@/lib/types/platformStatus';
 
 const STATUS_KEY = ['platformStatus'];
 const PERIODS_KEY = ['maintenancePeriods'];
@@ -90,5 +92,34 @@ export function useUpdatePlatformStatus() {
       queryClient.invalidateQueries({ queryKey: STATUS_KEY });
       queryClient.invalidateQueries({ queryKey: PERIODS_KEY });
     },
+  });
+}
+
+/**
+ * Écran Plats de l'accueil : code TOTP vérifié d'abord, puis updateFeatures. Lève une
+ * ActionError (message en français) ; l'état est relu même en cas d'erreur.
+ */
+export function useUpdatePlatformFeatures() {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ totpCode, input }: { totpCode: string; input: PlatformFeaturesInput }) => {
+      try {
+        await verifyTotpCode(totpCode);
+        const result = await updatePlatformFeaturesAction(input);
+        if (!result.ok) throw new ActionError(platformFeaturesErrorMessage(result.code, result.error), result.code);
+        return result.data;
+      } catch (e) {
+        if (!(e instanceof ActionError) && isNetworkFailure(e)) {
+          throw new ActionError(PLATFORM_STATUS_NETWORK_MESSAGE, 'network');
+        }
+        throw e;
+      }
+    },
+    onSuccess: (data, { input }) => {
+      if (data?.status) queryClient.setQueryData(STATUS_KEY, data.status);
+      toast(input.dishDiscoveryEnabled ? 'Écran Plats allumé' : 'Écran Plats éteint');
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
   });
 }

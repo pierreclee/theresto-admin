@@ -61,6 +61,9 @@ const EXEMPT: Record<string, string> = {
   updatePlatformStatusAction:
     'journalisée par l Edge Function platform-status-settings (update_platform_status), '
     + 'modification annulée et refusée (503) si le journal échoue',
+  updatePlatformFeaturesAction:
+    'journalisée par l Edge Function platform-status-settings (update_platform_features), '
+    + 'modification annulée et refusée (503) si le journal échoue',
   getMaintenancePeriodsAction: 'périodes de maintenance (niveau, début, fin), aucune donnée personnelle',
   // privatizationIncidents.ts
   listPrivatizationIncidentsAction:

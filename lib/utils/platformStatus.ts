@@ -5,6 +5,7 @@
 import type {
   MaintenanceLevel,
   PendingMaintenanceSegment,
+  PlatformFeaturesInput,
   PlatformStatus,
   PlatformStatusInput,
 } from '@/lib/types/platformStatus';
@@ -325,4 +326,43 @@ export function isNetworkFailure(error: unknown): boolean {
   if (error.name === 'AuthRetryableFetchError') return true;
   return /failed to fetch|fetch failed|networkerror|network request failed|load failed|connection closed/i
     .test(error.message);
+}
+
+// ─── Écran Plats de l'accueil (updateFeatures) ───────────────────────────────
+
+/** État de l'interrupteur et sa version (featuresUpdatedAt, jamais updatedAt de la maintenance). */
+export interface DishDiscoverySwitch {
+  enabled: boolean;
+  featuresUpdatedAt: string | null;
+}
+
+/**
+ * Interrupteur lu dans la réponse de getPlatformStatus ; null si l'Edge Function déployée ne
+ * renvoie pas encore ces champs (version antérieure) : affiché « indisponible », sans bouton.
+ */
+export function dishDiscoverySwitch(
+  status: Pick<PlatformStatus, 'dishDiscoveryEnabled' | 'featuresUpdatedAt'> | null | undefined,
+): DishDiscoverySwitch | null {
+  if (!status || typeof status.dishDiscoveryEnabled !== 'boolean') return null;
+  const version = status.featuresUpdatedAt;
+  if (version !== null && typeof version !== 'string') return null;
+  return { enabled: status.dishDiscoveryEnabled, featuresUpdatedAt: version };
+}
+
+/** Corps de updateFeatures pour passer à [enabled], avec la version lue à l'ouverture. */
+export function featuresInput(current: DishDiscoverySwitch, enabled: boolean): PlatformFeaturesInput {
+  return { dishDiscoveryEnabled: enabled, expectedFeaturesUpdatedAt: current.featuresUpdatedAt };
+}
+
+export const PLATFORM_FEATURES_CONFLICT_MESSAGE =
+  'Le réglage a été modifié entre-temps : fermez cette fenêtre, rechargez l’état puis recommencez.';
+
+/** Erreur de updateFeatures → message en français (mêmes codes que la maintenance). */
+export function platformFeaturesErrorMessage(code: string | undefined, serverMessage?: string): string {
+  if (isConflict(code)) return PLATFORM_FEATURES_CONFLICT_MESSAGE;
+  if (code === 'invalid-argument') {
+    return 'Valeurs refusées par le serveur : rechargez la page. Si l’erreur persiste, l’Edge Function déployée est peut-être trop ancienne.';
+  }
+  if (code === 'not-found') return 'Réglage de la plateforme introuvable sur le serveur.';
+  return platformStatusErrorMessage(code, serverMessage);
 }
