@@ -15,6 +15,20 @@ export interface PlatformStatus {
   /** Bandeau d'annonce affiché (début dans moins de 48 h). */
   announced: boolean;
   updatedAt: string;
+  /**
+   * Mode Plats de l'accueil de l'App client (updateFeatures). Absent d'une Edge Function
+   * déployée avant cette fonctionnalité : à lire par dishDiscoverySwitch().
+   */
+  dishDiscoveryEnabled?: boolean;
+  /** Version des fonctionnalités (null : jamais modifiées), distincte de updatedAt (maintenance). */
+  featuresUpdatedAt?: string | null;
+}
+
+/** Corps de updateFeatures : deux champs obligatoires. */
+export interface PlatformFeaturesInput {
+  dishDiscoveryEnabled: boolean;
+  /** featuresUpdatedAt lu (null si jamais modifié), jamais updatedAt. */
+  expectedFeaturesUpdatedAt: string | null;
 }
 
 /** Saisie complète de updatePlatformStatus (null pour retirer, jamais absent). */

@@ -21,6 +21,7 @@ export function OntimeActionModal({
   confirmation,
   confirmLabel,
   danger,
+  totpHint = 'Requis pour toute décision OnTime, même si vous êtes déjà connecté.',
   onConfirm,
   onClose,
 }: {
@@ -35,6 +36,8 @@ export function OntimeActionModal({
   confirmation?: string;
   confirmLabel: string;
   danger?: boolean;
+  /** Texte sous le champ du code (par défaut : décisions OnTime). */
+  totpHint?: string;
   onConfirm: (reason: string, totpCode: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -151,7 +154,7 @@ export function OntimeActionModal({
             onSubmit={handleConfirm}
             busy={pending}
             autoFocus={!reasonLabel}
-            hint="Requis pour toute décision OnTime, même si vous êtes déjà connecté."
+            hint={totpHint}
           />
 
           {error && (

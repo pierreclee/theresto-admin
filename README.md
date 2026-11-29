@@ -150,6 +150,15 @@ marquée comme telle. L'ancien interrupteur
 `app_config.maintenance_mode` n'est plus réglable ni lu ; `app_config.updated_by` reçoit l'id de l'admin.
 Contrat : `docs/features/maintenance-mode.md` du dépôt theresto_app.
 
+## Écran Plats de l'accueil
+
+Carte « Écran Plats de l'accueil » de `/config` : allume ou éteint le mode Plats de l'App client (coupé par
+défaut ; seuls les plats avec une photo déposée sont proposés ; les anciennes versions de l'app mobile le
+gardent). Même Edge Function que la maintenance, action `updateFeatures` (`updatePlatformFeaturesAction`) :
+code TOTP de moins de 5 minutes, conflit 409 sur `featuresUpdatedAt` (version lue à l'ouverture de la
+fenêtre, jamais `updatedAt` de la maintenance), journal écrit par la fonction (`update_platform_features`,
+refus 503 s'il échoue). Edge Function déployée sans ces champs : « Indisponible », bouton désactivé.
+
 ## Alertes des restaurants (chantier B, lot B6)
 
 Contrat : `docs/features/admin-restaurant-alerts.md` du dépôt theresto_app. Server Actions

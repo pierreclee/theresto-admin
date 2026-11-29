@@ -22,12 +22,15 @@ import { requireAdmin } from '@/lib/supabase/server';
 import {
   getMaintenancePeriodsAction,
   getPlatformStatusAction,
+  updatePlatformFeaturesAction,
   updatePlatformStatusAction,
 } from '@/lib/actions/platformStatusSettings';
 import {
   announcementText,
   disableInput,
+  dishDiscoverySwitch,
   draftFromStatus,
+  featuresInput,
   formatDuration,
   isConflict,
   maintenancePhase,
@@ -35,7 +38,9 @@ import {
   pendingMaintenanceSegment,
   pendingSegmentEntry,
   parseMaintenanceDraft,
+  platformFeaturesErrorMessage,
   platformStatusErrorMessage,
+  PLATFORM_FEATURES_CONFLICT_MESSAGE,
   PLATFORM_STATUS_CONFLICT_MESSAGE,
   toParisInput,
   type MaintenanceDraft,
@@ -206,6 +211,26 @@ describe('actions serveur', () => {
     });
   });
 
+  it('écran Plats : action updateFeatures, deux champs seulement, version des fonctionnalités', async () => {
+    await updatePlatformFeaturesAction({
+      dishDiscoveryEnabled: true, expectedFeaturesUpdatedAt: T0, updatedAt: 'x', expectedUpdatedAt: 'y',
+    } as never);
+    expect(invokeEdgeFunction).toHaveBeenLastCalledWith('platform-status-settings', {
+      action: 'updateFeatures', dishDiscoveryEnabled: true, expectedFeaturesUpdatedAt: T0,
+    });
+    await updatePlatformFeaturesAction({ dishDiscoveryEnabled: false, expectedFeaturesUpdatedAt: null });
+    expect(invokeEdgeFunction).toHaveBeenLastCalledWith('platform-status-settings', {
+      action: 'updateFeatures', dishDiscoveryEnabled: false, expectedFeaturesUpdatedAt: null,
+    });
+  });
+
+  it('écran Plats : champs mal typés ramenés au contrat (false, null)', async () => {
+    await updatePlatformFeaturesAction({ dishDiscoveryEnabled: 'true', expectedFeaturesUpdatedAt: undefined } as never);
+    expect(invokeEdgeFunction).toHaveBeenLastCalledWith('platform-status-settings', {
+      action: 'updateFeatures', dishDiscoveryEnabled: false, expectedFeaturesUpdatedAt: null,
+    });
+  });
+
   it('historique : colonnes sans donnée personnelle, plus récentes d abord', async () => {
     periodsQuery.limit.mockResolvedValue({
       data: [{ id: 2, level: 'all', started_at: at(-5), ended_at: at(-4) }], error: null,
@@ -251,6 +276,9 @@ describe('actions serveur', () => {
     await expect(updatePlatformStatusAction(disableInput(off))).rejects.toThrow();
     (requireAdmin as jest.Mock).mockRejectedValueOnce(new Error('Unauthorized'));
     await expect(getMaintenancePeriodsAction()).rejects.toThrow();
+    (requireAdmin as jest.Mock).mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(updatePlatformFeaturesAction({ dishDiscoveryEnabled: true, expectedFeaturesUpdatedAt: null }))
+      .rejects.toThrow();
     expect(invokeEdgeFunction).not.toHaveBeenCalled();
     expect(from).not.toHaveBeenCalled();
   });
@@ -278,5 +306,43 @@ describe('période de la ligne (historique)', () => {
       .toEqual({ level: 'all', startedAt: at(-1), endedAt: null });
     expect(pendingSegmentEntry({ level: 'all', startedAt: at(-2), plannedEndAt: at(-1) }, NOW))
       .toEqual({ level: 'all', startedAt: at(-2), endedAt: at(-1) });
+  });
+});
+
+describe('écran Plats de l accueil', () => {
+  it('lecture : état et version des fonctionnalités, jamais updatedAt', () => {
+    expect(dishDiscoverySwitch({ ...off, dishDiscoveryEnabled: true, featuresUpdatedAt: '2026-11-29T08:00:00Z' }))
+      .toEqual({ enabled: true, featuresUpdatedAt: '2026-11-29T08:00:00Z' });
+    expect(dishDiscoverySwitch({ ...off, dishDiscoveryEnabled: false, featuresUpdatedAt: null }))
+      .toEqual({ enabled: false, featuresUpdatedAt: null });
+  });
+
+  it('Edge Function ancienne (champs absents ou mal typés) : null', () => {
+    expect(dishDiscoverySwitch(off)).toBeNull();
+    expect(dishDiscoverySwitch(undefined)).toBeNull();
+    expect(dishDiscoverySwitch({ ...off, dishDiscoveryEnabled: true })).toBeNull();
+    expect(dishDiscoverySwitch({ ...off, dishDiscoveryEnabled: 'true' as never, featuresUpdatedAt: null })).toBeNull();
+    expect(dishDiscoverySwitch({ ...off, dishDiscoveryEnabled: true, featuresUpdatedAt: 3 as never })).toBeNull();
+  });
+
+  it('corps : valeur visée et version lue', () => {
+    expect(featuresInput({ enabled: false, featuresUpdatedAt: null }, true))
+      .toEqual({ dishDiscoveryEnabled: true, expectedFeaturesUpdatedAt: null });
+  });
+
+  it.each([
+    ['conflict', 'modifié entre-temps'],
+    ['failed-precondition', 'modifié entre-temps'],
+    ['invalid-argument', 'Valeurs refusées'],
+    ['not-found', 'introuvable'],
+    ['permission-denied', 'nouveau code'],
+    ['audit-log-failed', 'journal d\'administration'],
+    ['unauthenticated', 'Session expirée'],
+    ['internal', 'a échoué'],
+  ])('erreur %s', (code, text) => expect(platformFeaturesErrorMessage(code)).toContain(text));
+
+  it('conflit : message propre à ce réglage, pas celui de la maintenance', () => {
+    expect(platformFeaturesErrorMessage('conflict')).toBe(PLATFORM_FEATURES_CONFLICT_MESSAGE);
+    expect(PLATFORM_FEATURES_CONFLICT_MESSAGE).not.toContain('maintenance');
   });
 });

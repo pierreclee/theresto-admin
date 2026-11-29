@@ -16,6 +16,7 @@ import { AppVersionPoliciesCard } from '@/components/config/AppVersionPoliciesCa
 import { RestaurantAlertSettingsCard } from '@/components/config/RestaurantAlertSettingsCard';
 import { OntimeSanctionsCard } from '@/components/config/OntimeSanctionsCard';
 import { MaintenanceCard } from '@/components/config/MaintenanceCard';
+import { DishDiscoveryCard } from '@/components/config/DishDiscoveryCard';
 
 // ─── Read-only row ────────────────────────────────────────────────────────────
 
@@ -125,6 +126,9 @@ export default function ConfigPage() {
 
       {/* Mode maintenance de la plateforme (Edge Function platform-status-settings) */}
       <MaintenanceCard />
+
+      {/* Écran Plats de l'accueil de l'App client (Edge Function platform-status-settings) */}
+      <DishDiscoveryCard />
 
       {/* Subscription prices (Stripe) */}
       <SubscriptionPricesCard />

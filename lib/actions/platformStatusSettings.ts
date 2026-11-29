@@ -7,6 +7,7 @@ import type {
   MaintenanceLevel,
   MaintenancePeriod,
   PendingMaintenanceSegment,
+  PlatformFeaturesInput,
   PlatformStatus,
   PlatformStatusInput,
 } from '@/lib/types/platformStatus';
@@ -38,6 +39,24 @@ export async function updatePlatformStatusAction(
     endsAt: input.endsAt ?? null,
     message: input.message ?? null,
     expectedUpdatedAt: input.expectedUpdatedAt,
+  });
+}
+
+/**
+ * Fonctionnalités de la plateforme (aujourd'hui : écran Plats de l'accueil de l'App client).
+ * Mêmes exigences que la maintenance (TOTP de moins de 5 min, journal update_platform_features
+ * écrit par la fonction, 503 s'il échoue) ; contrôle de concurrence par featuresUpdatedAt
+ * (409), jamais par updatedAt, jeton de la maintenance.
+ */
+export async function updatePlatformFeaturesAction(
+  input: PlatformFeaturesInput,
+): Promise<ActionResult<{ status: PlatformStatus; auditLogged: boolean }>> {
+  await requireAdmin();
+  // Deux champs, toujours présents : rien d'autre n'est transmis à la fonction.
+  return invokeEdgeFunction(FUNCTION_NAME, {
+    action: 'updateFeatures',
+    dishDiscoveryEnabled: input.dishDiscoveryEnabled === true,
+    expectedFeaturesUpdatedAt: typeof input.expectedFeaturesUpdatedAt === 'string' ? input.expectedFeaturesUpdatedAt : null,
   });
 }
 
