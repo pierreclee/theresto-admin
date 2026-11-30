@@ -187,9 +187,12 @@ export function UserDetailModal({ user, onClose }: Props) {
                             <Store size={13} className="text-gray-400 flex-shrink-0" />
                             <span className="text-sm text-gray-700 truncate">{r.restaurantName}</span>
                           </div>
-                          <span className="text-xs text-gray-400 flex-shrink-0">
-                            {r.bookingCount} visite{r.bookingCount > 1 ? 's' : ''}
-                          </span>
+                          {/* Compte illisible (null) : compteur masqué plutôt que « 0 visite ». */}
+                          {r.bookingCount !== null && (
+                            <span className="text-xs text-gray-400 flex-shrink-0">
+                              {r.bookingCount} visite{r.bookingCount > 1 ? 's' : ''}
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>
