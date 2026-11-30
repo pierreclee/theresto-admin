@@ -9,13 +9,15 @@ jest.mock('@/components/restaurants/SubscriptionModal', () => ({
   ),
 }));
 
+// Colonnes de public.restaurants (snake_case), lues telles quelles par le tableau depuis 8090cae.
 const makeRestaurant = (overrides: Partial<Restaurant> = {}): Restaurant => ({
   id: 'r1',
   name: 'Le Bistro',
   email: 'bistro@example.com',
-  // Colonnes de la base (snake_case), celles que lit le tableau.
   approval_status: 'approved',
   subscription_plan: 'free',
+  is_mollie_connected: false,
+  commission_rate: 5,
   monthly_revenue: 1200,
   created_at: '2024-01-01T00:00:00Z',
   updated_at: '2024-01-01T00:00:00Z',

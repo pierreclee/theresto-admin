@@ -2,21 +2,24 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useState, useEffect } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { createClient, getClientEnvironment } from '@/lib/supabase/client';
 import type { AppEnvironment } from '@/lib/supabase/config';
 import { LoginFormSchema } from '@/lib/utils/validators';
 
+// Rien à écouter : le cookie n'est écrit que par cette page, à la connexion.
+const subscribeNothing = () => () => {};
+
 export default function LoginPage() {
-  const [env, setEnv] = useState<AppEnvironment>('staging');
+  // Choix de l'utilisateur, sinon le cookie (lu côté client ; 'staging' au rendu
+  // serveur et à l'hydratation, donc pas d'écart).
+  const [chosenEnv, setEnv] = useState<AppEnvironment | null>(null);
+  const cookieEnv = useSyncExternalStore(subscribeNothing, getClientEnvironment, (): AppEnvironment => 'staging');
+  const env = chosenEnv ?? cookieEnv;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    setEnv(getClientEnvironment());
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

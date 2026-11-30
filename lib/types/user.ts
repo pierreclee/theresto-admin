@@ -44,5 +44,6 @@ export interface UserCrmProfile {
   user: AppUser;
   stats: UserCrmStats;
   recentBookings: UserCrmBooking[];
-  favoriteRestaurants: { restaurantId: string; restaurantName: string; bookingCount: number }[];
+  /** bookingCount : réservations honorées ; null si le compte n'a pas pu être lu. */
+  favoriteRestaurants: { restaurantId: string; restaurantName: string; bookingCount: number | null }[];
 }

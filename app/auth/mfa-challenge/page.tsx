@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { errorMessage } from '@/lib/utils/errors';
 
 export default function MFAChallengePage() {
   const router = useRouter();
@@ -47,8 +48,8 @@ export default function MFAChallengePage() {
       if (verifyError) throw verifyError;
 
       router.push('/');
-    } catch (err: any) {
-      setError(err.message || 'Erreur de vérification MFA');
+    } catch (err) {
+      setError(errorMessage(err, 'Erreur de vérification MFA'));
       setVerifying(false);
     }
   };

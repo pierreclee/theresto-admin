@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bell, Menu, Server } from 'lucide-react';
 import { SIDEBAR_ID, useSidebarDrawer } from '@/components/SidebarDrawer';
@@ -29,14 +29,14 @@ export function getPageTitle(pathname: string): string {
   return 'Administration';
 }
 
+// Rien à écouter : le cookie est relu à chaque rendu (changement de page compris).
+const subscribeNothing = () => () => {};
+
 export function Header() {
   const pathname = usePathname();
   const { open, toggle, menuButtonRef } = useSidebarDrawer();
-  const [env, setEnv] = useState<AppEnvironment>('staging');
-
-  useEffect(() => {
-    setEnv(getClientEnvironment());
-  }, []);
+  // Cookie lu côté client ; 'staging' au rendu serveur et à l'hydratation (pas d'écart).
+  const env = useSyncExternalStore(subscribeNothing, getClientEnvironment, (): AppEnvironment => 'staging');
 
   if (pathname.startsWith('/auth/')) return null;
 

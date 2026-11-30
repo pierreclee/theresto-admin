@@ -91,7 +91,7 @@ export async function getRestaurantsAction(filters?: {
   if (!logged) return adminLogRefusal();
 
   // Transform data as necessary based on DB structure
-  return { ok: true, data: { restaurants: (data as any) || [], total: count || 0 } };
+  return { ok: true, data: { restaurants: (data ?? []) as Restaurant[], total: count || 0 } };
 }
 
 export async function getRestaurantDetailAction(restaurantId: string): Promise<AdminRead<Restaurant>> {
@@ -102,7 +102,7 @@ export async function getRestaurantDetailAction(restaurantId: string): Promise<A
   if (!(await logAdminAction(admin, { action: 'view_restaurant', targetType: 'restaurant', targetId: restaurantId }))) {
     return adminLogRefusal();
   }
-  return { ok: true, data: data as any };
+  return { ok: true, data: data as Restaurant };
 }
 
 // Signed URL (5 min) to the Kbis, stored in the private onboarding-docs
@@ -158,7 +158,7 @@ export async function updateRestaurantAction(
     action: 'update_restaurant', targetType: 'restaurant', targetId: restaurantId,
     details: { fields: Object.keys(allowed) },
   });
-  return { restaurant: data as any, auditLogged };
+  return { restaurant: data as Restaurant, auditLogged };
 }
 
 // Approval and refusal go through the admin-onboarding Edge Function (status
