@@ -24,6 +24,8 @@ jest.mock('@/lib/hooks/useRestaurants', () => ({ useRestaurants: () => ({ data: 
 jest.mock('@/lib/hooks/usePrivatizationIncidents', () => ({ useOpenIncidentCount: () => 0 }));
 jest.mock('@/lib/hooks/useOntime', () => ({ useOntimePendingCount: () => 0 }));
 jest.mock('@/lib/supabase/client', () => ({ getClientEnvironment: () => 'staging' }));
+// Cloche testée à part (NotificationsMenu.test.tsx).
+jest.mock('@/components/NotificationsMenu', () => ({ NotificationsMenu: () => null }));
 
 let desktop = false;
 let listeners: Array<() => void> = [];
