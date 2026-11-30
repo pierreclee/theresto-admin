@@ -80,6 +80,8 @@ export async function getNotificationFeedAction(): Promise<ActionResult<Notifica
       lastSeenAt: str(json.last_seen_at),
       unseenCount: num(json.unseen_count),
       computedAt,
+      alertsComputedAt: str(json.alerts_computed_at),
+      degraded: Array.isArray(json.degraded) ? json.degraded.filter((k): k is string => typeof k === 'string') : [],
     },
   };
 }

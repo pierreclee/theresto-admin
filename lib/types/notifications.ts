@@ -51,4 +51,8 @@ export interface NotificationFeed {
   unseenCount: number;
   /** Heure de calcul côté base : c'est elle qui devient le repère « vu jusqu'à ». */
   computedAt: string;
+  /** Heure de calcul des alertes des restaurants (null si inconnue). */
+  alertsComputedAt: string | null;
+  /** Sortes dont la source est en erreur côté base : la liste peut être incomplète. */
+  degraded: string[];
 }

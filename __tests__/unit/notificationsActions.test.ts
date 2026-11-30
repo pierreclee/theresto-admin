@@ -43,6 +43,8 @@ describe('getNotificationFeedAction', () => {
         last_seen_at: '2026-11-30T08:00:00+00:00',
         unseen_count: 1,
         computed_at: T0,
+        alerts_computed_at: '2026-11-30T09:10:00+00:00',
+        degraded: ['restaurant_alert', 42],
       },
       error: null,
     });
@@ -53,6 +55,8 @@ describe('getNotificationFeedAction', () => {
     if (!result.ok) return;
     expect(result.data.unseenCount).toBe(1);
     expect(result.data.computedAt).toBe(T0);
+    expect(result.data.alertsComputedAt).toBe('2026-11-30T09:10:00+00:00');
+    expect(result.data.degraded).toEqual(['restaurant_alert']);
     expect(result.data.lastSeenAt).toBe('2026-11-30T08:00:00+00:00');
     expect(result.data.counts.byKind).toEqual({ booking_dispute: 1, new_accounts: 5 });
     expect(result.data.items[0]).toEqual({
