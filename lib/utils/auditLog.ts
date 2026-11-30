@@ -105,6 +105,11 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   update_short_link_settings: 'Liens des stores modifiés',
   update_app_version_policy: 'Versions de l’app modifiées',
   update_platform_status: 'Mode maintenance modifié',
+  update_platform_features: 'Fonctionnalités de la plateforme modifiées',
+  update_platform_launch: 'Ouverture de l’App client modifiée',
+  view_prelaunch_testers: 'Testeurs de la pré-ouverture consultés',
+  add_prelaunch_tester: 'Testeur de la pré-ouverture ajouté',
+  remove_prelaunch_tester: 'Testeur de la pré-ouverture retiré',
   view_restaurant_alerts: 'Alertes des restaurants consultées',
   view_restaurant_pending_lapse_stats: 'Demandes non confirmées consultées (liste)',
   view_restaurant_pending_lapses: 'Demandes non confirmées consultées',
@@ -139,6 +144,7 @@ export const AUDIT_RESOURCE_LABELS: Record<string, string> = {
   ontime_sanction: 'Sanction OnTime',
   platform_settings: 'Réglages de la plateforme',
   access_request: 'Demande d’espace restaurant',
+  prelaunch_tester: 'Testeur de la pré-ouverture',
 };
 
 function toOptions(labels: Record<string, string>): { value: string; label: string }[] {
@@ -160,6 +166,7 @@ const BOOLEAN_KEYS: Record<string, string> = {
   hasStripeCustomer: 'Client Stripe',
   hasReason: 'Motif saisi',
   hasNote: 'Note saisie',
+  hasLabel: 'Libellé saisi',
   search: 'Recherche',
   maintenanceMode: 'Maintenance',
 };
