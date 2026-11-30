@@ -101,7 +101,7 @@ export function SubscriptionModal({ restaurantId, restaurantName, currentPlan, o
           </p>
 
           {step === 'plan' && (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {PLANS.map((plan) => {
               const isCurrent = plan.key === currentPlan;
               const isSelected = plan.key === targetPlan;

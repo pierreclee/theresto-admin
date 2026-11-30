@@ -21,7 +21,7 @@ export default function IncidentsPage() {
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-50 flex items-center gap-2" role="tablist" aria-label="Filtrer les incidents">
+        <div className="px-4 md:px-5 py-4 border-b border-gray-50 flex flex-wrap items-center gap-2" role="tablist" aria-label="Filtrer les incidents">
           {INCIDENT_FILTERS.map((f) => (
             <button
               key={f.value}

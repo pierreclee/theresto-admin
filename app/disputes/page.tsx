@@ -40,7 +40,7 @@ export default function DisputesPage() {
             contesté et frais) sur sa facture de commissions du mois. Les justificatifs se déposent dans Stripe.
           </p>
         </div>
-        <div className="flex gap-2" role="tablist" aria-label="Filtrer les litiges">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrer les litiges">
           {FILTERS.map((f) => (
             <button
               key={f.value}

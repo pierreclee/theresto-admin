@@ -34,7 +34,7 @@ export default function AccessRequestsPage() {
             d’elle-même. Conservation : 12 mois après la demande ou son traitement.
           </p>
         </div>
-        <div className="flex gap-2" role="tablist" aria-label="Filtrer les demandes">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrer les demandes">
           {FILTERS.map((f) => (
             <button
               key={f.value}
