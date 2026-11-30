@@ -176,7 +176,7 @@ export default function UsersPage() {
         )}
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px]">
+          <table className="w-full min-w-[720px] lg:min-w-0">
             <thead>
               <tr className="border-b border-gray-50">
                 <th className="px-5 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wide">Utilisateur</th>

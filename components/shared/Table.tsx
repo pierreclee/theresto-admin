@@ -15,7 +15,10 @@ interface TableProps<T> {
   loading?: boolean;
   onRowClick?: (row: T) => void;
   className?: string;
-  /** Largeur minimale du tableau : sur téléphone, défilement horizontal au lieu de colonnes écrasées. */
+  /**
+   * Largeur minimale du tableau sous `lg` (téléphone, tablette) : défilement horizontal au lieu de
+   * colonnes écrasées. À partir de `lg`, `lg:min-w-0` rend le tableau du bureau inchangé.
+   */
   minWidthClassName?: string;
 }
 
@@ -38,7 +41,7 @@ export function Table<T>({
   loading,
   onRowClick,
   className = '',
-  minWidthClassName = 'min-w-[640px]',
+  minWidthClassName = 'min-w-[640px] lg:min-w-0',
 }: TableProps<T>) {
   return (
     <div className={`overflow-x-auto ${className}`}>

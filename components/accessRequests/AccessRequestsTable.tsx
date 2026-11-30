@@ -102,7 +102,7 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
       </ul>
 
       <div className="hidden md:block overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[900px] lg:min-w-0 text-sm">
           <thead>
             <tr className="text-left text-xs text-gray-400">
               <th className="font-medium py-2 pr-4">Date</th>

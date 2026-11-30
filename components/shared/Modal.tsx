@@ -33,7 +33,7 @@ export function Modal({ isOpen, onClose, title, children, footer, size = 'md' }:
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`bg-white rounded-lg shadow-lg ${sizeMap[size]} w-full max-h-[90vh] flex flex-col`}
+        className={`bg-white rounded-lg shadow-lg ${sizeMap[size]} w-full max-h-[90dvh] flex flex-col`}
       >
         <div className="flex justify-between items-center gap-3 px-6 py-4 border-b border-gray-200 flex-shrink-0">
           <h2 id="modal-title" className="text-lg font-semibold text-gray-900">{title}</h2>

@@ -87,7 +87,7 @@ export function CommissionSection({ restaurantId }: { restaurantId: string }) {
             <p className="text-sm text-gray-500">Aucune facture de commissions.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[420px] text-sm">
+              <table className="w-full min-w-[420px] lg:min-w-0 text-sm">
                 <thead>
                   <tr className="text-left text-xs text-gray-400">
                     <th className="font-medium py-1">Mois</th>

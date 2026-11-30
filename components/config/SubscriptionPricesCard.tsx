@@ -55,7 +55,7 @@ function EditPriceModal({ price, onClose }: { price: SubscriptionPriceInfo; onCl
       <div
         role="dialog"
         aria-modal="true"
-        className="relative bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto"
+        className="relative bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <div>

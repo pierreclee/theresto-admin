@@ -212,7 +212,7 @@ function TrendChart({ weeks, minRate }: { weeks: PendingLapseWeek[]; minRate?: n
       <details className="text-xs">
         <summary className="cursor-pointer text-gray-500 hover:text-gray-700">Voir le tableau</summary>
         <div className="overflow-x-auto mt-2">
-          <table className="w-full min-w-[360px]">
+          <table className="w-full min-w-[360px] lg:min-w-0">
             <thead>
               <tr className="text-left text-gray-400">
                 <th className="font-medium py-1">Semaine</th>
@@ -277,7 +277,7 @@ function Closures({ detail, offset, onPage, fetching }: {
     <div className="space-y-2">
       <p className="text-xs font-semibold text-gray-500">Fermetures sans réponse ({closures.days} derniers jours)</p>
       <div className="overflow-x-auto">
-        <table className={`w-full min-w-[560px] text-sm ${fetching ? 'opacity-60' : ''}`}>
+        <table className={`w-full min-w-[560px] lg:min-w-0 text-sm ${fetching ? 'opacity-60' : ''}`}>
           <thead>
             <tr className="text-left text-xs text-gray-400">
               <th className="font-medium py-1 pr-4">Date</th>
