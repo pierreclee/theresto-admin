@@ -215,4 +215,27 @@ describe('LaunchCard : testeurs', () => {
     await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Retirer' })); });
     expect(removeMutate).toHaveBeenCalledWith({ totpCode: '123456', id: 't-1' });
   });
+
+  it('fenêtre : avertissement relié (aria-describedby), Échap ferme', () => {
+    render(<LaunchCard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher les testeurs' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retirer apple@exemple.fr' })[0]);
+    const d = screen.getByRole('dialog', { name: 'Retirer le testeur' });
+    expect(d).toHaveAccessibleDescription(/n’aura plus accès/);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Échap ignoré pendant l envoi', async () => {
+    let resolve: () => void = () => {};
+    removeMutate.mockImplementation(() => new Promise<void>((r) => { resolve = r; }));
+    render(<LaunchCard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher les testeurs' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retirer apple@exemple.fr' })[0]);
+    fireEvent.change(totp(), { target: { value: '123456' } });
+    await act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name: 'Retirer' })); });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await act(async () => { resolve(); });
+  });
 });
