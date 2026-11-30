@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import type React from 'react';
 import { X, ShieldAlert, ChevronRight, Store, Phone, Calendar } from 'lucide-react';
 import type { AppUser, ModerationAction } from '@/lib/types/user';
 import { useUserCrmProfile, useModerateUser } from '@/lib/hooks/useUsers';
@@ -9,22 +10,54 @@ import { ModerationBadge } from './ModerationBadge';
 import { RoleBadge } from './RoleBadge';
 import { ModerationModal } from './ModerationModal';
 import { InviteRestaurantModal } from '@/components/restaurants/InviteRestaurantModal';
+import { Badge } from '@/components/shared/Badge';
+import {
+  PRIVATIZATION_STATUS_LABELS, RESERVATION_TYPE_LABELS, bookingStatusLabel, bookingStatusVariant, label,
+  privatizationStatusVariant,
+} from '@/lib/utils/userCrm';
+import { formatDay, formatEuro, plural } from './crmFormat';
+import { UserBookingDetailModal } from './UserBookingDetailModal';
+import { UserPrivatizationDetailModal } from './UserPrivatizationDetailModal';
 
-const bookingStatusLabel: Record<string, string> = {
-  pending: 'En attente',
-  confirmed: 'Confirmé',
-  completed: 'Terminé',
-  cancelled: 'Annulé',
-  refused: 'Refusé',
-};
+const ARRIVAL_RATE_HELP =
+  'Taux d’arrivée : réservations honorées (réputées honorées comprises) / (honorées + no-show).';
+const SPENT_HELP =
+  'Dépensé : réservations payées en ligne par le titulaire, remboursements déduits, hors privatisations et parts d’invité.';
 
-const bookingStatusColor: Record<string, string> = {
-  completed: 'text-green-600',
-  cancelled: 'text-red-500',
-  refused: 'text-red-400',
-  pending: 'text-orange-500',
-  confirmed: 'text-blue-500',
-};
+function countText(n: number | null): string {
+  return n === null ? '—' : String(n);
+}
+
+function StatTile({ label: text, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="bg-gray-50 rounded-xl border border-gray-100 p-3 text-center min-w-0" title={hint}>
+      <p className="text-base sm:text-lg font-bold text-gray-900 truncate">{value}</p>
+      <p className="text-xs text-gray-400">{text}</p>
+    </div>
+  );
+}
+
+/** Lecture en échec : jamais affichée comme une liste vide. */
+function Unreadable() {
+  return <p className="text-xs text-red-500 px-1">Illisible pour le moment.</p>;
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">{children}</p>;
+}
+
+/** Ligne cliquable (ouvre un détail) : bouton natif, curseur et clavier compris. */
+function RowButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full text-left flex items-center justify-between gap-3 px-3 py-2 bg-gray-50 rounded-lg border border-gray-100 hover:border-orange-200 hover:bg-orange-50 transition-colors"
+    >
+      {children}
+    </button>
+  );
+}
 
 interface Props {
   user: AppUser;
@@ -34,6 +67,8 @@ interface Props {
 export function UserDetailModal({ user, onClose }: Props) {
   const [showModerationModal, setShowModerationModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [openBookingId, setOpenBookingId] = useState<string | null>(null);
+  const [openPrivatizationId, setOpenPrivatizationId] = useState<string | null>(null);
   const { data: profile, isPending, error: profileError } = useUserCrmProfile(user.id);
   const { mutateAsync: moderateUser } = useModerateUser();
 
@@ -42,10 +77,11 @@ export function UserDetailModal({ user, onClose }: Props) {
 
   // Close on Escape key
   useEffect(() => {
+    if (openBookingId || openPrivatizationId) return; // Échap ferme d'abord le détail ouvert.
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
+  }, [onClose, openBookingId, openPrivatizationId]);
 
   const handleModerate = async (action: ModerationAction, reason?: string) => {
     await moderateUser({ userId: user.id, action, reason });
@@ -56,9 +92,6 @@ export function UserDetailModal({ user, onClose }: Props) {
     const d = typeof v === 'string' ? new Date(v) : v;
     return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
   };
-
-  const formatCurrency = (v: number) =>
-    v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 
   const isSanctioned = liveUser.moderationStatus !== 'active';
 
@@ -159,38 +192,99 @@ export function UserDetailModal({ user, onClose }: Props) {
               </div>
             ) : profile && (
               <>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="bg-gray-50 rounded-xl border border-gray-100 p-3 text-center">
-                    <p className="text-lg font-bold text-gray-900">{profile.stats.totalBookings}</p>
-                    <p className="text-xs text-gray-400">Réservations</p>
-                  </div>
-                  <div className="bg-gray-50 rounded-xl border border-gray-100 p-3 text-center">
-                    <p className="text-lg font-bold text-gray-900">{profile.stats.completionRate}%</p>
-                    <p className="text-xs text-gray-400">Taux arrivée</p>
-                  </div>
-                  <div className="bg-gray-50 rounded-xl border border-gray-100 p-3 text-center">
-                    <p className="text-lg font-bold text-gray-900">{formatCurrency(profile.stats.totalSpent)}</p>
-                    <p className="text-xs text-gray-400">Dépensé</p>
-                  </div>
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                  <StatTile label="Réservations" value={countText(profile.stats.totalBookings)} />
+                  <StatTile
+                    label="Taux d’arrivée"
+                    value={profile.stats.arrivalRate === null ? '—' : `${profile.stats.arrivalRate} %`}
+                    hint={ARRIVAL_RATE_HELP}
+                  />
+                  <StatTile label="Dépensé" value={formatEuro(profile.stats.totalSpent)} hint={SPENT_HELP} />
+                </div>
+                <p className="text-xs text-gray-500 px-1">
+                  {countText(profile.stats.completedBookings)} honorée(s) · {countText(profile.stats.noShowBookings)} no-show
+                  {' · '}{countText(profile.stats.cancelledBookings)} annulée(s) · {countText(profile.stats.refusedBookings)} refusée(s)
+                  {' · '}{countText(profile.stats.upcomingBookings)} à venir
+                </p>
+                <p className="text-[11px] text-gray-400 px-1">
+                  {ARRIVAL_RATE_HELP} {SPENT_HELP}
+                </p>
+
+                {/* Recent bookings */}
+                <div>
+                  <SectionTitle>Dernières réservations</SectionTitle>
+                  {profile.recentBookings === null ? <Unreadable /> : profile.recentBookings.length === 0 ? (
+                    <p className="text-xs text-gray-400 px-1">Aucune réservation pour l&apos;instant.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {profile.recentBookings.map((b) => (
+                        <RowButton key={b.id} onClick={() => setOpenBookingId(b.id)}>
+                          <div className="min-w-0">
+                            <p className="text-sm text-gray-700 truncate">{b.restaurantName || 'Restaurant inconnu'}</p>
+                            <p className="text-xs text-gray-400">
+                              {formatDay(b.bookingDate)}{b.bookingTime ? ` à ${b.bookingTime}` : ''}
+                              {' · '}{plural(b.numberOfGuests, 'convive', 'convives')}
+                              {' · '}{label(RESERVATION_TYPE_LABELS, b.reservationType)}
+                            </p>
+                          </div>
+                          <Badge
+                            size="sm"
+                            label={bookingStatusLabel(b.status, b.autoCloseReason)}
+                            variant={bookingStatusVariant(b.status)}
+                          />
+                        </RowButton>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {/* Favorite restaurants */}
-                {profile.favoriteRestaurants.length > 0 && (
+                {/* Privatizations */}
+                {profile.privatizations === null ? (
+                  <div><SectionTitle>Privatisations</SectionTitle><Unreadable /></div>
+                ) : profile.privatizations.length > 0 && (
                   <div>
-                    <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">
-                      Restaurants favoris
-                    </p>
+                    <SectionTitle>Privatisations</SectionTitle>
                     <div className="space-y-1.5">
-                      {profile.favoriteRestaurants.slice(0, 3).map((r) => (
+                      {profile.privatizations.map((p) => (
+                        <RowButton key={p.id} onClick={() => setOpenPrivatizationId(p.id)}>
+                          <div className="min-w-0">
+                            <p className="text-sm text-gray-700 truncate">{p.restaurantName || 'Restaurant inconnu'}</p>
+                            <p className="text-xs text-gray-400">
+                              {formatDay(p.date)}
+                              {p.startTime ? ` · ${p.startTime}${p.endTime ? `–${p.endTime}` : ''}` : ''}
+                              {' · '}{plural(p.guestCount, 'invité', 'invités')}
+                              {p.formulaName ? ` · ${p.formulaName}` : ''}
+                              {p.totalPrice !== null ? ` · ${formatEuro(p.totalPrice)}` : ''}
+                            </p>
+                          </div>
+                          <Badge
+                            size="sm"
+                            label={label(PRIVATIZATION_STATUS_LABELS, p.status)}
+                            variant={privatizationStatusVariant(p.status)}
+                          />
+                        </RowButton>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Favorite restaurants */}
+                {profile.favoriteRestaurants === null ? (
+                  <div><SectionTitle>Restaurants favoris</SectionTitle><Unreadable /></div>
+                ) : profile.favoriteRestaurants.length > 0 && (
+                  <div>
+                    <SectionTitle>Restaurants favoris</SectionTitle>
+                    <div className="space-y-1.5">
+                      {profile.favoriteRestaurants.map((r) => (
                         <div key={r.restaurantId} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg border border-gray-100">
                           <div className="flex items-center gap-2 min-w-0">
                             <Store size={13} className="text-gray-400 flex-shrink-0" />
-                            <span className="text-sm text-gray-700 truncate">{r.restaurantName}</span>
+                            <span className="text-sm text-gray-700 truncate">{r.restaurantName || 'Restaurant inconnu'}</span>
                           </div>
                           {/* Compte illisible (null) : compteur masqué plutôt que « 0 visite ». */}
                           {r.bookingCount !== null && (
                             <span className="text-xs text-gray-400 flex-shrink-0">
-                              {r.bookingCount} visite{r.bookingCount > 1 ? 's' : ''}
+                              {plural(r.bookingCount, 'visite', 'visites')}
                             </span>
                           )}
                         </div>
@@ -199,26 +293,36 @@ export function UserDetailModal({ user, onClose }: Props) {
                   </div>
                 )}
 
-                {/* Recent bookings */}
+                {/* Reviews */}
                 <div>
-                  <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">
-                    Dernières réservations
-                  </p>
-                  {profile.recentBookings.length === 0 ? (
-                    <p className="text-xs text-gray-400 px-1">Aucune réservation pour l&apos;instant.</p>
+                  <SectionTitle>Avis laissés</SectionTitle>
+                  {profile.reviews === null ? <Unreadable /> : profile.reviews.length === 0 ? (
+                    <p className="text-xs text-gray-400 px-1">Aucun avis.</p>
                   ) : (
                     <div className="space-y-1.5">
-                      {profile.recentBookings.slice(0, 5).map((b) => (
-                        <div key={b.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg border border-gray-100">
-                          <div className="min-w-0">
-                            <p className="text-sm text-gray-700 truncate">{b.restaurantName}</p>
-                            <p className="text-xs text-gray-400">
-                              {formatDate(b.bookingDate) ?? '—'} · {b.numberOfGuests} pers.
-                            </p>
+                      {profile.reviews.map((r) => (
+                        <div key={r.id} className="px-3 py-2 bg-gray-50 rounded-lg border border-gray-100 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm text-gray-700 truncate min-w-0">{r.restaurantName || 'Restaurant inconnu'}</p>
+                            <span role="img" className="text-xs text-yellow-600 flex-shrink-0" aria-label={`Note ${r.rating} sur 5`}>
+                              <span aria-hidden="true">{'★'.repeat(Math.max(0, Math.min(5, r.rating)))}</span>
+                              <span aria-hidden="true" className="text-gray-300">{'★'.repeat(Math.max(0, 5 - Math.min(5, r.rating)))}</span>
+                            </span>
                           </div>
-                          <span className={`text-xs font-medium flex-shrink-0 ${bookingStatusColor[b.status] ?? 'text-gray-500'}`}>
-                            {bookingStatusLabel[b.status] ?? b.status}
-                          </span>
+                          <p className="text-xs text-gray-400">
+                            {formatDay(r.createdAt)}
+                            {r.reportedCount > 0 ? ` · ${plural(r.reportedCount, 'signalement', 'signalements')}` : ''}
+                          </p>
+                          {r.isHidden && <Badge size="sm" label="Masqué" variant="error" />}
+                          {r.comment && <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{r.comment}</p>}
+                          {r.reply && (
+                            <div className="mt-1 border-l-2 border-orange-200 pl-2">
+                              <p className="text-[11px] font-semibold text-gray-500">
+                                Réponse du restaurant{r.repliedAt ? ` · ${formatDay(r.repliedAt)}` : ''}
+                              </p>
+                              <p className="text-sm text-gray-600 whitespace-pre-wrap break-words">{r.reply}</p>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -266,6 +370,18 @@ export function UserDetailModal({ user, onClose }: Props) {
             onClose={() => setShowModerationModal(false)}
           />
         </div>
+      )}
+
+      {openBookingId && (
+        <UserBookingDetailModal userId={user.id} bookingId={openBookingId} onClose={() => setOpenBookingId(null)} />
+      )}
+
+      {openPrivatizationId && (
+        <UserPrivatizationDetailModal
+          userId={user.id}
+          privatizationId={openPrivatizationId}
+          onClose={() => setOpenPrivatizationId(null)}
+        />
       )}
 
       {showInviteModal && (

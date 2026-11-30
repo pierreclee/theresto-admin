@@ -54,6 +54,35 @@ export function useUserCrmProfile(userId: string | null) {
   });
 }
 
+// Détails de la fiche client, lus à la demande (clic) : chaque lecture est journalisée.
+export function useUserBookingDetail(userId: string, bookingId: string | null) {
+  return useQuery({
+    queryKey: ['userBooking', userId, bookingId],
+    queryFn: () => usersApi.getBookingDetail(userId, bookingId!),
+    enabled: !!bookingId,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useUserPrivatizationDetail(userId: string, privatizationId: string | null) {
+  return useQuery({
+    queryKey: ['userPrivatization', userId, privatizationId],
+    queryFn: () => usersApi.getPrivatizationDetail(userId, privatizationId!),
+    enabled: !!privatizationId,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Conversation : lue seulement quand enabled (bouton « Afficher la conversation »). */
+export function usePrivatizationConversation(userId: string, privatizationId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['privatizationChat', userId, privatizationId],
+    queryFn: () => usersApi.getPrivatizationConversation(userId, privatizationId),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useModerateUser() {
   const toast = useToast();
   const queryClient = useQueryClient();
