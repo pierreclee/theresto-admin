@@ -17,7 +17,7 @@ import {
   platformLaunchErrorMessage,
   prelaunchTesterErrorMessage,
 } from '@/lib/utils/prelaunch';
-import type { PlatformLaunchInput, PrelaunchTesterInput } from '@/lib/types/platformStatus';
+import type { PlatformLaunchInput, PrelaunchTester, PrelaunchTesterInput } from '@/lib/types/platformStatus';
 
 // Même clé que usePlatformStatus : la réponse de updateLaunch remplace l'état affiché.
 const STATUS_KEY = ['platformStatus'];
@@ -103,8 +103,14 @@ export function useAddPrelaunchTester() {
         return rethrow(e);
       }
     },
-    onSuccess: () => toast('Testeur ajouté'),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: TESTERS_KEY }),
+    // Liste mise à jour avec la réponse, sans relecture (chaque lecture est journalisée).
+    onSuccess: (data) => {
+      if (data?.tester) {
+        queryClient.setQueryData<PrelaunchTester[]>(TESTERS_KEY, (list) =>
+          list ? [data.tester, ...list.filter((t) => t.id !== data.tester.id)] : list);
+      }
+      toast('Testeur ajouté');
+    },
   });
 }
 
@@ -123,7 +129,16 @@ export function useRemovePrelaunchTester() {
         return rethrow(e);
       }
     },
-    onSuccess: () => toast('Testeur retiré'),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: TESTERS_KEY }),
+    // Liste mise à jour sans relecture ; un testeur déjà retiré ailleurs (404) en sort aussi.
+    onSuccess: (data, { id }) => {
+      const removedId = data?.removedId ?? id;
+      queryClient.setQueryData<PrelaunchTester[]>(TESTERS_KEY, (list) => list?.filter((t) => t.id !== removedId));
+      toast('Testeur retiré');
+    },
+    onError: (error, { id }) => {
+      if (error instanceof ActionError && error.code === 'not-found') {
+        queryClient.setQueryData<PrelaunchTester[]>(TESTERS_KEY, (list) => list?.filter((t) => t.id !== id));
+      }
+    },
   });
 }

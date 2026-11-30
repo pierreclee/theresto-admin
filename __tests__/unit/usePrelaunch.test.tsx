@@ -35,8 +35,9 @@ const list = listPrelaunchTestersAction as jest.Mock;
 const add = addPrelaunchTesterAction as jest.Mock;
 const remove = removePrelaunchTesterAction as jest.Mock;
 
+let client: QueryClient;
 function wrap() {
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
   const Wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -110,5 +111,31 @@ describe('usePrelaunch', () => {
     const { result } = renderHook(() => usePrelaunchTesters(true), { wrapper: wrap() });
     await waitFor(() => expect(result.current.error).toBeTruthy());
     expect(result.current.error?.message).toContain('trop ancienne');
+  });
+
+  it('ajout et retrait : liste mise à jour avec la réponse, jamais relue', async () => {
+    const t1 = { id: 't-1', email: 'a@b.fr', label: null, createdAt: 'x' };
+    const t2 = { id: 't-2', email: 'c@d.fr', label: 'Apple', createdAt: 'y' };
+    add.mockResolvedValue({ ok: true, data: { tester: t2, auditLogged: true } });
+    remove.mockResolvedValue({ ok: true, data: { removedId: 't-1', auditLogged: true } });
+    const wrapper = wrap();
+    client.setQueryData(['prelaunchTesters'], [t1]);
+    const a = renderHook(() => useAddPrelaunchTester(), { wrapper }).result;
+    await a.current.mutateAsync({ totpCode: '123456', input: { email: 'c@d.fr', label: 'Apple' } });
+    expect(client.getQueryData(['prelaunchTesters'])).toEqual([t2, t1]);
+    const r = renderHook(() => useRemovePrelaunchTester(), { wrapper }).result;
+    await r.current.mutateAsync({ totpCode: '123456', id: 't-1' });
+    expect(client.getQueryData(['prelaunchTesters'])).toEqual([t2]);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('retrait introuvable (404) : retiré de la liste affichée, sans relecture', async () => {
+    remove.mockResolvedValue({ ok: false, code: 'not-found', error: 'Tester not found' });
+    const wrapper = wrap();
+    client.setQueryData(['prelaunchTesters'], [{ id: 't-1', email: 'a@b.fr', label: null, createdAt: 'x' }]);
+    const r = renderHook(() => useRemovePrelaunchTester(), { wrapper }).result;
+    await expect(r.current.mutateAsync({ totpCode: '123456', id: 't-1' })).rejects.toThrow();
+    expect(client.getQueryData(['prelaunchTesters'])).toEqual([]);
+    expect(list).not.toHaveBeenCalled();
   });
 });
