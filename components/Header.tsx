@@ -31,7 +31,7 @@ export function getPageTitle(pathname: string): string {
 
 export function Header() {
   const pathname = usePathname();
-  const { open, toggle } = useSidebarDrawer();
+  const { open, toggle, menuButtonRef } = useSidebarDrawer();
   const [env, setEnv] = useState<AppEnvironment>('staging');
 
   useEffect(() => {
@@ -49,9 +49,11 @@ export function Header() {
   });
 
   return (
-    <header className="fixed top-0 left-0 md:left-64 right-0 h-14 bg-white border-b border-gray-100 flex items-center justify-between gap-3 px-4 md:px-6 z-30">
+    // Tiroir ouvert : l'en-tête est inerte (focus gardé dans le tiroir).
+    <header inert={open} className="fixed top-0 left-0 md:left-64 right-0 h-14 bg-white border-b border-gray-100 flex items-center justify-between gap-3 px-4 md:px-6 z-30">
       <div className="flex items-center gap-3 min-w-0">
         <button
+          ref={menuButtonRef}
           type="button"
           onClick={toggle}
           aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}

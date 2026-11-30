@@ -54,8 +54,8 @@ export function Sidebar() {
   const openIncidentCount = useOpenIncidentCount(badgesEnabled);
   const ontimePendingCount = useOntimePendingCount(badgesEnabled);
 
-  // Tiroir (téléphone) : fermé par le voile, Échap ou un changement de route.
-  const { open, setOpen } = useSidebarDrawer();
+  // Tiroir (téléphone) : fermé par le voile, Échap, un lien ou un changement de route.
+  const { open, setOpen, menuButtonRef } = useSidebarDrawer();
   const isDesktop = useIsDesktop();
   const drawerOpen = open && !isDesktop;
   const asideRef = useRef<HTMLElement>(null);
@@ -63,7 +63,6 @@ export function Sidebar() {
   useEffect(() => {
     if (!drawerOpen) return;
     // Focus sur le premier lien du menu à l'ouverture, retour au bouton ☰ à la fermeture.
-    const opener = document.activeElement as HTMLElement | null;
     asideRef.current?.querySelector<HTMLElement>('nav a')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -71,16 +70,19 @@ export function Sidebar() {
     document.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const menuButton = menuButtonRef.current;
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
-      if (opener && document.contains(opener)) opener.focus();
+      // Après le rendu qui retire `inert` de l'en-tête.
+      requestAnimationFrame(() => menuButton?.focus());
     };
-  }, [drawerOpen, setOpen]);
+  }, [drawerOpen, setOpen, menuButtonRef]);
 
   if (pathname.startsWith('/auth/')) return null;
 
   const handleLogout = async () => {
+    setOpen(false);
     setIsLoggingOut(true);
     try {
       await signOut();
@@ -107,6 +109,9 @@ export function Sidebar() {
       id={SIDEBAR_ID}
       ref={asideRef}
       aria-label="Navigation principale"
+      // Tiroir ouvert sur téléphone : boîte de dialogue modale (main et en-tête sont inertes).
+      role={drawerOpen ? 'dialog' : undefined}
+      aria-modal={drawerOpen ? true : undefined}
       // Hors de l'écran sous `md` quand le tiroir est fermé : ni focus ni lecteur d'écran.
       inert={!isDesktop && !open}
       className={`w-64 bg-[#0F1629] text-white h-dvh fixed left-0 top-0 flex flex-col z-50 md:z-40 transition-transform duration-200 ease-out md:translate-x-0 ${
@@ -153,6 +158,8 @@ export function Sidebar() {
             <Link
               key={route.href}
               href={route.href}
+              // Le lien de la page en cours ne change pas de route : on ferme quand même.
+              onClick={() => setOpen(false)}
               className={`group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ${
                 active
                   ? 'bg-[#FF6B35] text-white shadow-lg shadow-[#FF6B35]/20'
