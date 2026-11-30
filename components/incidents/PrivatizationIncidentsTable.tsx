@@ -34,7 +34,7 @@ export function PrivatizationIncidentsTable({ incidents }: { incidents: Privatiz
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="text-left text-xs text-gray-400 uppercase tracking-wide border-b border-gray-100">
               <th className="py-2 pr-4 font-medium">Date</th>

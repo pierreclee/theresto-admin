@@ -65,10 +65,44 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
 
   if (requests.length === 0) return <p className="text-sm text-gray-500 py-6 text-center">Aucune demande.</p>;
 
+  const onInvite = (request: AccessRequest) => setDialog({ kind: 'choose', request });
+  const onDecline = (request: AccessRequest) => setDialog({ kind: 'decline', request });
+
   return (
     <>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      {/* Téléphone : une carte par demande, mêmes informations et actions que la ligne. */}
+      <ul aria-label="Demandes" className="md:hidden space-y-3">
+        {requests.map((r) => (
+          <li key={r.id} className="rounded-xl border border-gray-100 p-4 space-y-2.5 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <RestaurantLink request={r} />
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {r.city} · {formatInstant(r.createdAt)}
+                </p>
+              </div>
+              <div className="flex-shrink-0 text-right">
+                <RequestStatus request={r} />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <PhoneLink request={r} />
+              <EmailLink request={r} />
+            </div>
+            {r.message && (
+              <p className="text-gray-600 break-words" title={r.message}>
+                {truncateMessage(r.message)}
+              </p>
+            )}
+            {r.status === 'pending' && (
+              <RequestActions request={r} onInvite={onInvite} onDecline={onDecline} className="pt-1" />
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="text-left text-xs text-gray-400">
               <th className="font-medium py-2 pr-4">Date</th>
@@ -82,63 +116,32 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
             </tr>
           </thead>
           <tbody>
-            {requests.map((r) => {
-              const status = ACCESS_REQUEST_STATUS[r.status] ?? { label: r.status, variant: 'gray' as const };
-              return (
-                <tr key={r.id} className="border-t border-gray-50 align-top">
-                  <td className="py-2.5 pr-4 whitespace-nowrap">{formatInstant(r.createdAt)}</td>
-                  <td className="py-2.5 pr-4 font-medium text-gray-900">
-                    <NextLink href={`/users?user=${r.userId}`} className="hover:underline" title="Voir le compte">
-                      {r.restaurantName}
-                    </NextLink>
-                  </td>
-                  <td className="py-2.5 pr-4">{r.city}</td>
-                  <td className="py-2.5 pr-4 whitespace-nowrap">
-                    <a href={`tel:${r.phone}`} className="text-[#FF6B35] hover:underline">{r.phone}</a>
-                  </td>
-                  <td className="py-2.5 pr-4">
-                    {r.email ? (
-                      <a href={`mailto:${r.email}`} className="text-[#FF6B35] hover:underline break-all">{r.email}</a>
-                    ) : (
-                      <span className="text-gray-400" title="Le compte n’existe plus">—</span>
-                    )}
-                  </td>
-                  <td className="py-2.5 pr-4 text-gray-600 max-w-xs" title={r.message ?? undefined}>
-                    {truncateMessage(r.message)}
-                  </td>
-                  <td className="py-2.5 pr-4 whitespace-nowrap">
-                    <Badge label={status.label} variant={status.variant} size="sm" />
-                    {r.handledAt && (
-                      <p className="text-[11px] text-gray-400 mt-1">{formatInstant(r.handledAt, false)}</p>
-                    )}
-                  </td>
-                  <td className="py-2.5 whitespace-nowrap text-right">
-                    {r.status === 'pending' && (
-                      <div className="flex justify-end gap-1.5">
-                        <button
-                          onClick={() => setDialog({ kind: 'choose', request: r })}
-                          disabled={!r.email}
-                          title={r.email ? undefined : 'Compte supprimé : aucune adresse à inviter'}
-                          aria-label={`Inviter ${r.restaurantName}`}
-                          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-[#FF6B35] hover:bg-[#e85f2d] rounded-lg transition-colors disabled:opacity-40"
-                        >
-                          <UserPlus size={13} />
-                          Inviter
-                        </button>
-                        <button
-                          onClick={() => setDialog({ kind: 'decline', request: r })}
-                          aria-label={`Refuser ${r.restaurantName}`}
-                          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors"
-                        >
-                          <XCircle size={13} />
-                          Refuser
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
+            {requests.map((r) => (
+              <tr key={r.id} className="border-t border-gray-50 align-top">
+                <td className="py-2.5 pr-4 whitespace-nowrap">{formatInstant(r.createdAt)}</td>
+                <td className="py-2.5 pr-4">
+                  <RestaurantLink request={r} />
+                </td>
+                <td className="py-2.5 pr-4">{r.city}</td>
+                <td className="py-2.5 pr-4 whitespace-nowrap">
+                  <PhoneLink request={r} />
+                </td>
+                <td className="py-2.5 pr-4">
+                  <EmailLink request={r} />
+                </td>
+                <td className="py-2.5 pr-4 text-gray-600 max-w-xs" title={r.message ?? undefined}>
+                  {truncateMessage(r.message)}
+                </td>
+                <td className="py-2.5 pr-4 whitespace-nowrap">
+                  <RequestStatus request={r} />
+                </td>
+                <td className="py-2.5 whitespace-nowrap text-right">
+                  {r.status === 'pending' && (
+                    <RequestActions request={r} onInvite={onInvite} onDecline={onDecline} className="justify-end" />
+                  )}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -211,5 +214,74 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
         </Modal>
       )}
     </>
+  );
+}
+
+// Morceaux communs à la ligne du tableau (bureau) et à la carte (téléphone).
+
+function RestaurantLink({ request }: { request: AccessRequest }) {
+  return (
+    <NextLink href={`/users?user=${request.userId}`} className="font-medium text-gray-900 hover:underline break-words" title="Voir le compte">
+      {request.restaurantName}
+    </NextLink>
+  );
+}
+
+function PhoneLink({ request }: { request: AccessRequest }) {
+  return <a href={`tel:${request.phone}`} className="text-[#FF6B35] hover:underline">{request.phone}</a>;
+}
+
+function EmailLink({ request }: { request: AccessRequest }) {
+  return request.email ? (
+    <a href={`mailto:${request.email}`} className="text-[#FF6B35] hover:underline break-all">{request.email}</a>
+  ) : (
+    <span className="text-gray-400" title="Le compte n’existe plus">—</span>
+  );
+}
+
+function RequestStatus({ request }: { request: AccessRequest }) {
+  const status = ACCESS_REQUEST_STATUS[request.status] ?? { label: request.status, variant: 'gray' as const };
+  return (
+    <>
+      <Badge label={status.label} variant={status.variant} size="sm" />
+      {request.handledAt && (
+        <p className="text-[11px] text-gray-400 mt-1">{formatInstant(request.handledAt, false)}</p>
+      )}
+    </>
+  );
+}
+
+function RequestActions({
+  request,
+  onInvite,
+  onDecline,
+  className = '',
+}: {
+  request: AccessRequest;
+  onInvite: (request: AccessRequest) => void;
+  onDecline: (request: AccessRequest) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`flex gap-1.5 ${className}`}>
+      <button
+        onClick={() => onInvite(request)}
+        disabled={!request.email}
+        title={request.email ? undefined : 'Compte supprimé : aucune adresse à inviter'}
+        aria-label={`Inviter ${request.restaurantName}`}
+        className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-[#FF6B35] hover:bg-[#e85f2d] rounded-lg transition-colors disabled:opacity-40"
+      >
+        <UserPlus size={13} />
+        Inviter
+      </button>
+      <button
+        onClick={() => onDecline(request)}
+        aria-label={`Refuser ${request.restaurantName}`}
+        className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors"
+      >
+        <XCircle size={13} />
+        Refuser
+      </button>
+    </div>
   );
 }

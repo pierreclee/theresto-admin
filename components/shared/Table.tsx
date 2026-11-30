@@ -15,6 +15,8 @@ interface TableProps<T> {
   loading?: boolean;
   onRowClick?: (row: T) => void;
   className?: string;
+  /** Largeur minimale du tableau : sur téléphone, défilement horizontal au lieu de colonnes écrasées. */
+  minWidthClassName?: string;
 }
 
 function SkeletonRow({ cols }: { cols: number }) {
@@ -36,10 +38,11 @@ export function Table<T>({
   loading,
   onRowClick,
   className = '',
+  minWidthClassName = 'min-w-[640px]',
 }: TableProps<T>) {
   return (
     <div className={`overflow-x-auto ${className}`}>
-      <table className="w-full">
+      <table className={`w-full ${minWidthClassName}`}>
         <thead>
           <tr className="border-b border-gray-100">
             {columns.map((col) => (

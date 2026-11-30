@@ -86,40 +86,42 @@ export function CommissionSection({ restaurantId }: { restaurantId: string }) {
           {commission.invoices.length === 0 ? (
             <p className="text-sm text-gray-500">Aucune facture de commissions.</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-gray-400">
-                  <th className="font-medium py-1">Mois</th>
-                  <th className="font-medium py-1 text-right">Réservations</th>
-                  <th className="font-medium py-1 text-right">Montant HT</th>
-                  <th className="font-medium py-1 text-right">Statut</th>
-                </tr>
-              </thead>
-              <tbody>
-                {commission.invoices.map((invoice) => (
-                  <tr key={invoice.id} className="border-t border-gray-50">
-                    <td className="py-1.5 capitalize">{formatPeriod(invoice.period)}</td>
-                    <td className="py-1.5 text-right">{invoice.bookingCount}</td>
-                    <td className="py-1.5 text-right">{formatEuro(invoice.amountHt)}</td>
-                    <td className="py-1.5 text-right">
-                      {invoice.hostedInvoiceUrl?.startsWith('https://') ? (
-                        <a
-                          href={invoice.hostedInvoiceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 hover:text-[#FF6B35]"
-                        >
-                          {INVOICE_STATUS_LABELS[invoice.status]}
-                          <ExternalLink size={11} />
-                        </a>
-                      ) : (
-                        INVOICE_STATUS_LABELS[invoice.status]
-                      )}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-gray-400">
+                    <th className="font-medium py-1">Mois</th>
+                    <th className="font-medium py-1 text-right">Réservations</th>
+                    <th className="font-medium py-1 text-right">Montant HT</th>
+                    <th className="font-medium py-1 text-right">Statut</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {commission.invoices.map((invoice) => (
+                    <tr key={invoice.id} className="border-t border-gray-50">
+                      <td className="py-1.5 capitalize">{formatPeriod(invoice.period)}</td>
+                      <td className="py-1.5 text-right">{invoice.bookingCount}</td>
+                      <td className="py-1.5 text-right">{formatEuro(invoice.amountHt)}</td>
+                      <td className="py-1.5 text-right">
+                        {invoice.hostedInvoiceUrl?.startsWith('https://') ? (
+                          <a
+                            href={invoice.hostedInvoiceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 hover:text-[#FF6B35]"
+                          >
+                            {INVOICE_STATUS_LABELS[invoice.status]}
+                            <ExternalLink size={11} />
+                          </a>
+                        ) : (
+                          INVOICE_STATUS_LABELS[invoice.status]
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}

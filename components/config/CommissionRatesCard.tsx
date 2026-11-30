@@ -104,26 +104,28 @@ export function CommissionRatesCard() {
             {data.totals.length === 0 ? (
               <p className="text-sm text-gray-500">Aucune facture de commissions.</p>
             ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-gray-400">
-                    <th className="font-medium py-1">Mois</th>
-                    <th className="font-medium py-1 text-right">Facturé HT</th>
-                    <th className="font-medium py-1 text-right">Encaissé HT</th>
-                    <th className="font-medium py-1 text-right">Factures</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.totals.map((total) => (
-                    <tr key={total.period} className="border-t border-gray-50">
-                      <td className="py-1.5 capitalize">{formatPeriod(total.period)}</td>
-                      <td className="py-1.5 text-right">{formatEuro(total.invoicedHt)}</td>
-                      <td className="py-1.5 text-right">{formatEuro(total.paidHt)}</td>
-                      <td className="py-1.5 text-right">{total.invoiceCount}</td>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-gray-400">
+                      <th className="font-medium py-1">Mois</th>
+                      <th className="font-medium py-1 text-right">Facturé HT</th>
+                      <th className="font-medium py-1 text-right">Encaissé HT</th>
+                      <th className="font-medium py-1 text-right">Factures</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.totals.map((total) => (
+                      <tr key={total.period} className="border-t border-gray-50">
+                        <td className="py-1.5 capitalize">{formatPeriod(total.period)}</td>
+                        <td className="py-1.5 text-right">{formatEuro(total.invoicedHt)}</td>
+                        <td className="py-1.5 text-right">{formatEuro(total.paidHt)}</td>
+                        <td className="py-1.5 text-right">{total.invoiceCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </>
