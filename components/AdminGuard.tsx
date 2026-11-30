@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { useIsClient } from '@/lib/hooks/useIsClient';
 
 const PUBLIC_ROUTES = [
   '/auth/login',
@@ -12,14 +13,10 @@ const PUBLIC_ROUTES = [
 ];
 
 export function AdminGuard({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClient();
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAdmin, hasMfa, sessionValid, loading } = useAuth();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!mounted || loading) return;

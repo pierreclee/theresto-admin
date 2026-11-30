@@ -8,20 +8,24 @@
 const insert = jest.fn();
 const createSignedUrl = jest.fn();
 const tables: Record<string, unknown> = {};
-function chain(result: unknown): unknown {
+// Résultat d'une table : valeur fixe, ou fonction des appels de la requête ([méthode, ...args]).
+type Calls = unknown[][];
+function chain(result: unknown, calls: Calls = []): unknown {
   return new Proxy({}, {
     get: (_t, prop) => (prop === 'then'
-      ? (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve)
-      : () => chain(result)),
+      ? (resolve: (v: unknown) => unknown) =>
+        Promise.resolve(typeof result === 'function' ? result(calls) : result).then(resolve)
+      : (...args: unknown[]) => chain(result, [...calls, [prop, ...args]])),
   });
 }
+const from = jest.fn((table: string) => (table === 'platform_logs' ? { insert } : chain(tables[table])));
 jest.mock('@supabase/ssr', () => ({ createServerClient: jest.fn() }));
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 jest.mock('@/lib/supabase/server', () => ({
   requireAdmin: jest.fn().mockResolvedValue({ id: 'admin-1', email: 'admin@theresto.fr' }),
   createClient: jest.fn(),
   getAdminClient: jest.fn(async () => ({
-    from: (table: string) => (table === 'platform_logs' ? { insert } : chain(tables[table])),
+    from,
     storage: { from: () => ({ createSignedUrl }) },
   })),
 }));
@@ -40,7 +44,7 @@ describe('consultations journalisées', () => {
       users: { data: { id: 'u1', email: 'client@exemple.fr', name: 'Client', roles: ['customer'] }, error: null },
       user_stats: { data: null, error: null },
       bookings: { data: [], error: null },
-      favorite_restaurants: { data: [], error: null },
+      user_favorites: { data: [], error: null },
       restaurants: { data: { id: 'r1', name: 'Chez Paul', kbis_path: 'r1/kbis.pdf' }, error: null, count: 1 },
     });
   });
@@ -54,6 +58,49 @@ describe('consultations journalisées', () => {
     await expect(run()).resolves.toMatchObject({ ok: true });
     expect(logged()).toEqual([expect.objectContaining({ action, target_type: targetType, target_id: targetId, performed_by: 'admin-1' })]);
     expect(JSON.stringify(logged())).not.toContain('client@exemple.fr');
+  });
+
+  it('fiche CRM : favoris lus dans user_favorites, visites honorées comptées par restaurant', async () => {
+    tables.user_favorites = {
+      data: [
+        { restaurant_id: 'r1', restaurants: { name: 'Chez Paul' } },
+        { restaurant_id: 'r2', restaurants: [{ name: 'Le Rouennais' }] },
+        { restaurant_id: 'r3', restaurants: null },
+        { restaurant_id: 'r4', restaurants: { name: 'Compte illisible' } },
+      ],
+      error: null,
+    };
+    const counts: Record<string, number> = { r1: 1, r2: 1500, r3: 0 };
+    const countQueries: Calls[] = [];
+    tables.bookings = (calls: Calls) => {
+      const head = calls.find(([m]) => m === 'select')?.[2] as { head?: boolean } | undefined;
+      if (!head?.head) return { data: [], error: null };
+      countQueries.push(calls);
+      const rid = calls.find(([m, col]) => m === 'eq' && col === 'restaurant_id')?.[2] as string;
+      return rid === 'r4' ? { count: null, error: { message: 'timeout' } } : { count: counts[rid], error: null };
+    };
+    const result = await getCrmProfileAction('u1');
+    expect(from).toHaveBeenCalledWith('user_favorites');
+    expect(from).not.toHaveBeenCalledWith('favorite_restaurants');
+    // Plus visités d'abord (au-delà de 1000 compris), compte illisible en dernier, jamais 0.
+    expect(result.ok && result.data.favoriteRestaurants).toEqual([
+      { restaurantId: 'r2', restaurantName: 'Le Rouennais', bookingCount: 1500 },
+      { restaurantId: 'r1', restaurantName: 'Chez Paul', bookingCount: 1 },
+      { restaurantId: 'r3', restaurantName: '', bookingCount: 0 },
+      { restaurantId: 'r4', restaurantName: 'Compte illisible', bookingCount: null },
+    ]);
+    expect(countQueries).toHaveLength(4);
+    for (const q of countQueries) {
+      expect(q).toContainEqual(['select', 'id', { count: 'exact', head: true }]);
+      expect(q).toContainEqual(['eq', 'user_id', 'u1']);
+      expect(q).toContainEqual(['eq', 'status', 'completed']);
+    }
+  });
+
+  it('fiche CRM : favoris illisibles, liste vide sans bloquer la fiche', async () => {
+    tables.user_favorites = { data: null, error: { message: 'boom' } };
+    const result = await getCrmProfileAction('u1');
+    expect(result.ok && result.data.favoriteRestaurants).toEqual([]);
   });
 
   it('utilisateur introuvable : rien de consulté, rien de journalisé', async () => {

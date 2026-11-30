@@ -3,16 +3,18 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { RestaurantTable } from '@/components/restaurants/RestaurantTable';
 import type { Restaurant } from '@/lib/types/restaurant';
 
+// Colonnes de public.restaurants (snake_case), lues telles quelles par le tableau depuis 8090cae.
 const makeRestaurant = (overrides: Partial<Restaurant> = {}): Restaurant => ({
   id: 'r1',
   name: 'Le Bistro',
   email: 'bistro@example.com',
-  approvalStatus: 'approved',
-  subscriptionPlan: 'free',
-  isMollieConnected: false,
-  monthlyRevenue: 1200,
-  createdAt: new Date('2024-01-01'),
-  updatedAt: new Date('2024-01-01'),
+  approval_status: 'approved',
+  subscription_plan: 'free',
+  is_mollie_connected: false,
+  commission_rate: 5,
+  monthly_revenue: 1200,
+  created_at: '2024-01-01T00:00:00Z',
+  updated_at: '2024-01-01T00:00:00Z',
   ...overrides,
 });
 
@@ -58,37 +60,37 @@ describe('RestaurantTable', () => {
   });
 
   it('renders approval status badge — approved', () => {
-    render(<RestaurantTable restaurants={[makeRestaurant({ approvalStatus: 'approved' })]} loading={false} onRowClick={jest.fn()} />);
+    render(<RestaurantTable restaurants={[makeRestaurant({ approval_status: 'approved' })]} loading={false} onRowClick={jest.fn()} />);
     expect(screen.getByText('Approuvé')).toBeInTheDocument();
   });
 
   it('renders approval status badge — pending', () => {
-    render(<RestaurantTable restaurants={[makeRestaurant({ approvalStatus: 'pending' })]} loading={false} onRowClick={jest.fn()} />);
+    render(<RestaurantTable restaurants={[makeRestaurant({ approval_status: 'pending' })]} loading={false} onRowClick={jest.fn()} />);
     expect(screen.getByText('En attente')).toBeInTheDocument();
   });
 
   it('renders approval status badge — rejected', () => {
-    render(<RestaurantTable restaurants={[makeRestaurant({ approvalStatus: 'rejected' })]} loading={false} onRowClick={jest.fn()} />);
+    render(<RestaurantTable restaurants={[makeRestaurant({ approval_status: 'rejected' })]} loading={false} onRowClick={jest.fn()} />);
     expect(screen.getByText('Rejeté')).toBeInTheDocument();
   });
 
   it('renders plan badge — premium', () => {
-    render(<RestaurantTable restaurants={[makeRestaurant({ subscriptionPlan: 'premium' })]} loading={false} onRowClick={jest.fn()} />);
+    render(<RestaurantTable restaurants={[makeRestaurant({ subscription_plan: 'premium' })]} loading={false} onRowClick={jest.fn()} />);
     expect(screen.getByText('Premium')).toBeInTheDocument();
   });
 
   it('renders plan badge — free', () => {
-    render(<RestaurantTable restaurants={[makeRestaurant({ subscriptionPlan: 'free' })]} loading={false} onRowClick={jest.fn()} />);
+    render(<RestaurantTable restaurants={[makeRestaurant({ subscription_plan: 'free' })]} loading={false} onRowClick={jest.fn()} />);
     expect(screen.getByText('Essentiel')).toBeInTheDocument();
   });
 
   it('renders plan badge — croissance', () => {
-    render(<RestaurantTable restaurants={[makeRestaurant({ subscriptionPlan: 'croissance' })]} loading={false} onRowClick={jest.fn()} />);
+    render(<RestaurantTable restaurants={[makeRestaurant({ subscription_plan: 'croissance' })]} loading={false} onRowClick={jest.fn()} />);
     expect(screen.getByText('Croissance')).toBeInTheDocument();
   });
 
   it('renders plan badge — liberte', () => {
-    render(<RestaurantTable restaurants={[makeRestaurant({ subscriptionPlan: 'liberte' })]} loading={false} onRowClick={jest.fn()} />);
+    render(<RestaurantTable restaurants={[makeRestaurant({ subscription_plan: 'liberte' })]} loading={false} onRowClick={jest.fn()} />);
     expect(screen.getByText('Liberté')).toBeInTheDocument();
   });
 

@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { errorMessage } from '@/lib/utils/errors';
 
 export default function MFAEnrollmentPage() {
   const router = useRouter();
@@ -31,8 +32,8 @@ export default function MFAEnrollmentPage() {
         
         setFactorId(data.id);
         setQrCodeUrl(data.totp.qr_code);
-      } catch (err: any) {
-        setError(err.message || 'Erreur d\'initialisation MFA');
+      } catch (err) {
+        setError(errorMessage(err, 'Erreur d\'initialisation MFA'));
       }
     };
 
@@ -70,8 +71,8 @@ export default function MFAEnrollmentPage() {
       if (verifyError) throw verifyError;
 
       router.push('/');
-    } catch (err: any) {
-      setError(err.message || 'Erreur de vérification');
+    } catch (err) {
+      setError(errorMessage(err, 'Erreur de vérification'));
       setVerifying(false);
     }
   };
@@ -81,7 +82,7 @@ export default function MFAEnrollmentPage() {
       <div className="flex items-center justify-center min-h-screen bg-gray-50">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-          <p className="mt-4 text-gray-700">Préparation de l'enrôlement...</p>
+          <p className="mt-4 text-gray-700">Préparation de l&apos;enrôlement...</p>
         </div>
       </div>
     );
@@ -91,7 +92,7 @@ export default function MFAEnrollmentPage() {
     <div className="flex items-center justify-center min-h-screen bg-gray-50">
       <div className="w-full max-w-md p-8 bg-white rounded-lg shadow-lg">
         <h1 className="text-2xl font-bold text-center mb-2 text-gray-900">
-          Configurer l'authentification MFA
+          Configurer l&apos;authentification MFA
         </h1>
         <p className="text-center text-gray-600 mb-6 text-sm">
           Scannez le QR code avec votre application authenticatrice
