@@ -56,6 +56,24 @@ describe('consultations journalisées', () => {
     expect(JSON.stringify(logged())).not.toContain('client@exemple.fr');
   });
 
+  it('fiche CRM : favoris avec le nom du restaurant et le nombre de réservations', async () => {
+    tables.favorite_restaurants = {
+      data: [
+        { restaurant_id: 'r1', restaurants: { name: 'Chez Paul' } },
+        { restaurant_id: 'r2', restaurants: [{ name: 'Le Rouennais' }] },
+        { restaurant_id: 'r3', restaurants: null },
+      ],
+      error: null,
+    };
+    tables.bookings = { data: [{ restaurant_id: 'r1' }, { restaurant_id: 'r1' }, { restaurant_id: 'r2' }], error: null };
+    const result = await getCrmProfileAction('u1');
+    expect(result.ok && result.data.favoriteRestaurants).toEqual([
+      { restaurantId: 'r1', restaurantName: 'Chez Paul', bookingCount: 2 },
+      { restaurantId: 'r2', restaurantName: 'Le Rouennais', bookingCount: 1 },
+      { restaurantId: 'r3', restaurantName: '', bookingCount: 0 },
+    ]);
+  });
+
   it('utilisateur introuvable : rien de consulté, rien de journalisé', async () => {
     tables.users = { data: null, error: null };
     await expect(getUserAction('u404')).resolves.toEqual({ ok: true, data: null });

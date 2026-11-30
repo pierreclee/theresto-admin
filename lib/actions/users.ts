@@ -12,6 +12,12 @@ import { adminLogRefusal, logAdminAction, type AdminLogRefusal } from '@/lib/aud
 // Consultation d'une donnée personnelle : refusée (résultat, pas exception) si le journal échoue (D2).
 type AdminRead<T> = { ok: true; data: T } | AdminLogRefusal;
 
+// Ligne de favorite_restaurants avec le restaurant joint (objet, ou tableau selon PostgREST).
+type FavoriteRow = {
+  restaurant_id: string;
+  restaurants: { name: string | null } | { name: string | null }[] | null;
+};
+
 export async function listUsersAction(opts: {
   roleFilter?: string;
   statusFilter?: string;
@@ -86,7 +92,7 @@ export async function getCrmProfileAction(userId: string): Promise<AdminRead<Use
     adminDb.from('users').select('*').eq('id', userId).single(),
     adminDb.from('user_stats').select('*').eq('user_id', userId).maybeSingle(),
     adminDb.from('bookings').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(5),
-    adminDb.from('favorite_restaurants').select('restaurant_id').eq('user_id', userId)
+    adminDb.from('favorite_restaurants').select('restaurant_id, restaurants(name)').eq('user_id', userId)
   ]);
   
   if (userRes.error) throw new Error(userRes.error.message);
@@ -112,11 +118,29 @@ export async function getCrmProfileAction(userId: string): Promise<AdminRead<Use
     updatedAt: d.updated_at ? new Date(d.updated_at) : undefined,
   };
   
+  // Favoris au format attendu par la fiche (nom du restaurant, nombre de réservations
+  // du client chez lui) ; une lecture en échec donne une liste vide ou 0, sans bloquer.
+  const favorites = ((favoritesRes.data ?? []) as FavoriteRow[]).map((f) => ({
+    restaurantId: f.restaurant_id,
+    restaurantName: (Array.isArray(f.restaurants) ? f.restaurants[0]?.name : f.restaurants?.name) ?? '',
+  }));
+  const bookingCounts = new Map<string, number>();
+  if (favorites.length > 0) {
+    const { data: favoriteBookings } = await adminDb
+      .from('bookings')
+      .select('restaurant_id')
+      .eq('user_id', userId)
+      .in('restaurant_id', favorites.map((f) => f.restaurantId));
+    for (const b of (favoriteBookings ?? []) as { restaurant_id: string }[]) {
+      bookingCounts.set(b.restaurant_id, (bookingCounts.get(b.restaurant_id) ?? 0) + 1);
+    }
+  }
+
   return { ok: true, data: {
     user,
     stats: statsRes.data || { totalOrders: 0, totalSpent: 0, noShowCount: 0, averageRating: 0 },
     recentBookings: bookingsRes.data || [],
-    favoriteRestaurants: (favoritesRes.data || []).map((f: any) => f.restaurant_id),
+    favoriteRestaurants: favorites.map((f) => ({ ...f, bookingCount: bookingCounts.get(f.restaurantId) ?? 0 })),
   } };
 }
 
