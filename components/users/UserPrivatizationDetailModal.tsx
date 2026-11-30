@@ -43,6 +43,12 @@ function useOpenChatFile(userId: string, privatizationId: string) {
   return { open, error };
 }
 
+const UNREADABLE = 'Illisible';
+
+function Unreadable() {
+  return <p className="text-xs text-red-500">Illisible pour le moment.</p>;
+}
+
 function FileButton({ label: text, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
@@ -173,7 +179,9 @@ export function UserPrivatizationDetailModal({ userId, privatizationId, onClose 
             )}
           </Section>
 
-          {p.quoteVersions.length > 0 && (
+          {p.quoteVersions === null ? (
+            <Section title="Versions du devis"><Unreadable /></Section>
+          ) : p.quoteVersions.length > 0 && (
             <Section title="Versions du devis">
               <ul className="divide-y divide-gray-50 rounded-lg border border-gray-100 bg-gray-50">
                 {p.quoteVersions.map((v) => (
@@ -199,12 +207,13 @@ export function UserPrivatizationDetailModal({ userId, privatizationId, onClose 
 
           <Section title="Paiements">
             <Fields items={[
-              ['Encaissé', formatEuro(p.paidAmount)],
-              ['Remboursé', p.refundedAmount ? formatEuro(p.refundedAmount) : null],
-              ['Reste à payer', formatEuro(p.remainingAmount)],
+              // Lecture en échec : « Illisible », jamais 0 €.
+              ['Encaissé', p.paidAmount === null ? UNREADABLE : formatEuro(p.paidAmount)],
+              ['Remboursé', p.refundedAmount === null ? UNREADABLE : p.refundedAmount ? formatEuro(p.refundedAmount) : null],
+              ['Reste à payer', p.remainingAmount === null && p.payments === null ? UNREADABLE : formatEuro(p.remainingAmount)],
               ['Solde dû le', p.balanceDueDate ? formatDay(p.balanceDueDate) : null],
             ]} />
-            {p.payments.length > 0 && (
+            {p.payments === null ? <Unreadable /> : p.payments.length > 0 && (
               <ul className="divide-y divide-gray-50 rounded-lg border border-gray-100 bg-gray-50">
                 {p.payments.map((pay) => (
                   <li key={pay.id} className="flex items-start justify-between gap-3 px-3 py-2">
@@ -225,7 +234,9 @@ export function UserPrivatizationDetailModal({ userId, privatizationId, onClose 
             )}
           </Section>
 
-          {p.refunds.length > 0 && (
+          {p.refunds === null ? (
+            <Section title="Remboursements"><Unreadable /></Section>
+          ) : p.refunds.length > 0 && (
             <Section title="Remboursements">
               <ul className="divide-y divide-gray-50 rounded-lg border border-gray-100 bg-gray-50">
                 {p.refunds.map((r) => (

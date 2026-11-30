@@ -117,10 +117,11 @@ describe('consultations journalisées', () => {
     }
   });
 
-  it('fiche CRM : favoris illisibles, liste vide sans bloquer la fiche', async () => {
+  it('fiche CRM : favoris illisibles, null (« Illisible ») sans bloquer la fiche', async () => {
     tables.user_favorites = { data: null, error: { message: 'boom' } };
     const result = await getCrmProfileAction('u1');
-    expect(result.ok && result.data.favoriteRestaurants).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.data.favoriteRestaurants : 'refus').toBeNull();
   });
 
   it('utilisateur introuvable : rien de consulté, rien de journalisé', async () => {

@@ -259,16 +259,17 @@ export function toPrivatizationDetail(
   r: Row,
   extra: {
     formula: UserPrivatizationDetail['formula'];
-    quoteVersions: UserCrmQuoteVersion[];
-    payments: UserCrmPrivatizationPayment[];
-    refunds: UserCrmPrivatizationRefund[];
+    quoteVersions: UserCrmQuoteVersion[] | null;
+    payments: UserCrmPrivatizationPayment[] | null;
+    refunds: UserCrmPrivatizationRefund[] | null;
     hasChat: boolean;
   },
 ): UserPrivatizationDetail {
-  const paidAmount = round2(extra.payments
+  // Paiements ou remboursements illisibles : montants inconnus (null, « — »), jamais 0.
+  const paidAmount = extra.payments && round2(extra.payments
     .filter((p) => p.status === 'succeeded')
     .reduce((s, p) => s + p.amountReceived, 0));
-  const refundedAmount = round2(extra.refunds
+  const refundedAmount = extra.refunds && round2(extra.refunds
     .filter((x) => x.status === 'succeeded')
     .reduce((s, x) => s + x.amount, 0));
   const total = num(r.total_price);
@@ -292,7 +293,7 @@ export function toPrivatizationDetail(
     paidAmount,
     refundedAmount,
     // Reste à payer : valeur tenue par le serveur, sinon total moins ce qui est encaissé.
-    remainingAmount: stored ?? (total === null ? null : Math.max(0, round2(total - paidAmount))),
+    remainingAmount: stored ?? (total === null || paidAmount === null ? null : Math.max(0, round2(total - paidAmount))),
     balanceDueDate: str(r.balance_due_date),
     cancelledAt: str(r.cancelled_at),
     cancelledBy: str(r.cancelled_by),

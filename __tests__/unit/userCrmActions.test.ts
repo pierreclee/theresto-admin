@@ -120,7 +120,18 @@ describe('fiche : statistiques et dernières réservations', () => {
       totalBookings: null, completedBookings: null, noShowBookings: null, cancelledBookings: null,
       refusedBookings: null, upcomingBookings: null, arrivalRate: null, totalSpent: null,
     });
-    expect(r.ok && r.data.recentBookings).toEqual([]);
+    expect(r.ok ? r.data.recentBookings : 'refus').toBeNull();
+  });
+
+  it('listes illisibles : null, jamais une liste vide', async () => {
+    tables.reviews = { data: null, error: { message: 'boom' } };
+    tables.privatizations = { data: null, error: { message: 'boom' } };
+    const r = await getCrmProfileAction('u1');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.reviews).toBeNull();
+    expect(r.data.privatizations).toBeNull();
+    expect(r.data.recentBookings).toEqual([]);
   });
 
   it('taux d arrivée : honorées / (honorées + no-show), null sans réservation terminée', () => {
@@ -213,6 +224,15 @@ describe('privatisations', () => {
     expect(String(privQuery.calls.find(([m]) => m === 'select')?.[1])).not.toMatch(/signer_ip|signature_audit/);
     expect(queries.some((q) => q.table === 'messages')).toBe(false);
     expect(insert.mock.calls[0][0]).toMatchObject({ action: 'view_user_privatization', target_id: 'p1' });
+  });
+
+  it('paiements ou remboursements illisibles : montants null, jamais 0', async () => {
+    tables.privatization_payments = { data: null, error: { message: 'boom' } };
+    tables.privatization_refunds = { data: null, error: { message: 'boom' } };
+    const r = await getUserPrivatizationDetailAction('u1', 'p1');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data).toMatchObject({ paidAmount: null, refundedAmount: null, remainingAmount: null, payments: null, refunds: null });
   });
 
   it('privatisation d un autre organisateur : refusée sans journal', async () => {

@@ -32,6 +32,11 @@ function StatTile({ label: text, value }: { label: string; value: string }) {
   );
 }
 
+/** Lecture en échec : jamais affichée comme une liste vide. */
+function Unreadable() {
+  return <p className="text-xs text-red-500 px-1">Illisible pour le moment.</p>;
+}
+
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">{children}</p>;
 }
@@ -199,7 +204,7 @@ export function UserDetailModal({ user, onClose }: Props) {
                 {/* Recent bookings */}
                 <div>
                   <SectionTitle>Dernières réservations</SectionTitle>
-                  {profile.recentBookings.length === 0 ? (
+                  {profile.recentBookings === null ? <Unreadable /> : profile.recentBookings.length === 0 ? (
                     <p className="text-xs text-gray-400 px-1">Aucune réservation pour l&apos;instant.</p>
                   ) : (
                     <div className="space-y-1.5">
@@ -225,7 +230,9 @@ export function UserDetailModal({ user, onClose }: Props) {
                 </div>
 
                 {/* Privatizations */}
-                {profile.privatizations.length > 0 && (
+                {profile.privatizations === null ? (
+                  <div><SectionTitle>Privatisations</SectionTitle><Unreadable /></div>
+                ) : profile.privatizations.length > 0 && (
                   <div>
                     <SectionTitle>Privatisations</SectionTitle>
                     <div className="space-y-1.5">
@@ -253,7 +260,9 @@ export function UserDetailModal({ user, onClose }: Props) {
                 )}
 
                 {/* Favorite restaurants */}
-                {profile.favoriteRestaurants.length > 0 && (
+                {profile.favoriteRestaurants === null ? (
+                  <div><SectionTitle>Restaurants favoris</SectionTitle><Unreadable /></div>
+                ) : profile.favoriteRestaurants.length > 0 && (
                   <div>
                     <SectionTitle>Restaurants favoris</SectionTitle>
                     <div className="space-y-1.5">
@@ -278,7 +287,7 @@ export function UserDetailModal({ user, onClose }: Props) {
                 {/* Reviews */}
                 <div>
                   <SectionTitle>Avis laissés</SectionTitle>
-                  {profile.reviews.length === 0 ? (
+                  {profile.reviews === null ? <Unreadable /> : profile.reviews.length === 0 ? (
                     <p className="text-xs text-gray-400 px-1">Aucun avis.</p>
                   ) : (
                     <div className="space-y-1.5">

@@ -76,6 +76,14 @@ describe('UserDetailModal', () => {
     expect(api.getPrivatizationDetail).not.toHaveBeenCalled();
   });
 
+  it('listes illisibles : « Illisible », jamais « Aucune réservation »', async () => {
+    api.getCrmProfile.mockResolvedValue({ ...profile, recentBookings: null, reviews: null, privatizations: null, favoriteRestaurants: null });
+    renderModal();
+    expect(await screen.findAllByText('Illisible pour le moment.')).toHaveLength(4);
+    expect(screen.queryByText(/Aucune réservation/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Aucun avis.')).not.toBeInTheDocument();
+  });
+
   it('taux d arrivée inconnu : « — »', async () => {
     api.getCrmProfile.mockResolvedValue({ ...profile, stats: { ...profile.stats, arrivalRate: null } });
     renderModal();

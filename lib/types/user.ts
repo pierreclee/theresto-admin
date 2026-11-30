@@ -175,17 +175,20 @@ export interface UserPrivatizationDetail extends UserCrmPrivatization {
   signedQuotePdfUrl: string | null;
   paymentType: string | null;
   depositAmount: number | null;
-  paidAmount: number;
-  refundedAmount: number;
+  /** null : paiements illisibles. */
+  paidAmount: number | null;
+  /** null : remboursements illisibles. */
+  refundedAmount: number | null;
   remainingAmount: number | null;
   balanceDueDate: string | null;
   cancelledAt: string | null;
   cancelledBy: string | null;
   createdAt: string | null;
   hasChat: boolean;
-  quoteVersions: UserCrmQuoteVersion[];
-  payments: UserCrmPrivatizationPayment[];
-  refunds: UserCrmPrivatizationRefund[];
+  /** null : lecture en échec (« Illisible »). */
+  quoteVersions: UserCrmQuoteVersion[] | null;
+  payments: UserCrmPrivatizationPayment[] | null;
+  refunds: UserCrmPrivatizationRefund[] | null;
 }
 
 export interface UserCrmChatMessage {
@@ -221,8 +224,9 @@ export interface UserCrmReview {
 export interface UserCrmProfile {
   user: AppUser;
   stats: UserCrmStats;
-  recentBookings: UserCrmBooking[];
-  favoriteRestaurants: UserCrmFavorite[];
-  privatizations: UserCrmPrivatization[];
-  reviews: UserCrmReview[];
+  /** Listes : null si la lecture a échoué (« Illisible »), jamais confondu avec une liste vide. */
+  recentBookings: UserCrmBooking[] | null;
+  favoriteRestaurants: UserCrmFavorite[] | null;
+  privatizations: UserCrmPrivatization[] | null;
+  reviews: UserCrmReview[] | null;
 }

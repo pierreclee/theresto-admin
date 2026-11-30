@@ -109,8 +109,9 @@ function parisToday(now: Date = new Date()): string {
 type AdminDb = Awaited<ReturnType<typeof getAdminClient>>;
 type DbResult = { data: unknown; error: unknown };
 
-function mapRows<T>(res: DbResult, map: (r: Row) => T): T[] {
-  return !res || res.error || !Array.isArray(res.data) ? [] : (res.data as Row[]).map(map);
+/** Lignes converties ; null si la lecture a échoué (affiché « Illisible », jamais « Aucun… »). */
+function mapRows<T>(res: DbResult, map: (r: Row) => T): T[] | null {
+  return !res || res.error || !Array.isArray(res.data) ? null : (res.data as Row[]).map(map);
 }
 
 async function bookingStats(adminDb: AdminDb, userId: string): Promise<UserCrmStats> {
@@ -191,9 +192,10 @@ export async function getCrmProfileAction(userId: string): Promise<AdminRead<Use
   // restaurant et visites, c'est-à-dire réservations honorées (completed) du client chez
   // lui. Compte exact par restaurant (head: true, aucune ligne lue, pas de plafond de
   // 1000 lignes) ; compte illisible : null (compteur masqué), jamais « 0 visite ».
-  // Lecture des favoris en échec : liste vide, sans bloquer la fiche.
-  const favoriteRows = favoritesRes.error ? [] : ((favoritesRes.data ?? []) as FavoriteRow[]);
-  const favorites = await Promise.all(favoriteRows.map(async (f) => {
+  // Lecture des favoris en échec : null (« Illisible »), sans bloquer la fiche.
+  const favoriteRows = favoritesRes.error || !Array.isArray(favoritesRes.data)
+    ? null : (favoritesRes.data as FavoriteRow[]);
+  const favorites = favoriteRows && await Promise.all(favoriteRows.map(async (f) => {
     const { count, error } = await adminDb
       .from('bookings')
       .select('id', { count: 'exact', head: true })
@@ -207,7 +209,7 @@ export async function getCrmProfileAction(userId: string): Promise<AdminRead<Use
     };
   }));
   // Les plus visités d'abord, compte inconnu à la fin.
-  favorites.sort((a, b) => (b.bookingCount ?? -1) - (a.bookingCount ?? -1));
+  favorites?.sort((a, b) => (b.bookingCount ?? -1) - (a.bookingCount ?? -1));
 
   return { ok: true, data: {
     user: toAppUser(userRes.data),
