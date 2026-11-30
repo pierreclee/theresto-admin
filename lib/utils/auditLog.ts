@@ -66,6 +66,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   list_users: 'Liste des utilisateurs consultée',
   view_user: 'Utilisateur consulté',
   view_user_profile: 'Fiche utilisateur consultée',
+  view_user_booking: 'Réservation d’un client consultée',
+  view_user_privatization: 'Privatisation d’un client consultée',
+  view_privatization_chat: 'Conversation d’une privatisation consultée',
+  view_chat_file: 'Fichier d’une conversation consulté',
   moderate_user: 'Utilisateur modéré',
   list_restaurants: 'Liste des restaurants consultée',
   view_restaurant: 'Restaurant consulté',
@@ -139,6 +143,8 @@ export const AUDIT_RESOURCE_LABELS: Record<string, string> = {
   ontime_sanction: 'Sanction OnTime',
   platform_settings: 'Réglages de la plateforme',
   access_request: 'Demande d’espace restaurant',
+  booking: 'Réservation',
+  privatization: 'Privatisation',
 };
 
 function toOptions(labels: Record<string, string>): { value: string; label: string }[] {

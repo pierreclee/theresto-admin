@@ -30,10 +30,16 @@ jest.mock('@/lib/supabase/server', () => ({
   })),
 }));
 
-import { getCrmProfileAction, getUserAction, listUsersAction } from '@/lib/actions/users';
+import {
+  getChatFileUrlAction, getCrmProfileAction, getPrivatizationConversationAction, getUserAction,
+  getUserBookingDetailAction, getUserPrivatizationDetailAction, listUsersAction,
+} from '@/lib/actions/users';
 import { getKbisUrlAction, getRestaurantDetailAction, getRestaurantsAction } from '@/lib/actions/admin';
 
 const logged = () => insert.mock.calls.map(([row]) => row);
+const CHAT = '11111111-2222-4333-8444-555555555555';
+const FILE = `https://x.supabase.co/storage/v1/object/public/chat-files/chat_attachments/${CHAT}/f/devis.pdf`;
+const single = (calls: Calls) => calls.some(([m]) => m === 'maybeSingle');
 
 describe('consultations journalisées', () => {
   beforeEach(() => {
@@ -43,8 +49,16 @@ describe('consultations journalisées', () => {
     Object.assign(tables, {
       users: { data: { id: 'u1', email: 'client@exemple.fr', name: 'Client', roles: ['customer'] }, error: null },
       user_stats: { data: null, error: null },
-      bookings: { data: [], error: null },
+      bookings: (calls: Calls) => (single(calls)
+        ? { data: { id: 'b1', user_id: 'u1', status: 'cancelled', cancellation_reason: 'Motif privé' }, error: null }
+        : { data: [], error: null, count: 0 }),
       user_favorites: { data: [], error: null },
+      privatizations: (calls: Calls) => (single(calls)
+        ? { data: { id: 'p1', organizer_user_id: 'u1', restaurant_id: 'r1', chat_id: CHAT, organizer_email: 'client@exemple.fr' }, error: null }
+        : { data: [], error: null }),
+      chats: { data: [{ id: CHAT }], error: null },
+      messages: { data: [{ id: 'm1', sender_id: 'u1', content: 'Bonjour client@exemple.fr', deleted_for_all: false }], error: null },
+      reviews: { data: [], error: null },
       restaurants: { data: { id: 'r1', name: 'Chez Paul', kbis_path: 'r1/kbis.pdf' }, error: null, count: 1 },
     });
   });
@@ -54,10 +68,15 @@ describe('consultations journalisées', () => {
     ['getUserAction', () => getUserAction('u1'), 'view_user', 'user', 'u1'],
     ['getRestaurantDetailAction', () => getRestaurantDetailAction('r1'), 'view_restaurant', 'restaurant', 'r1'],
     ['getKbisUrlAction', () => getKbisUrlAction('r1'), 'view_kbis', 'kbis', 'r1'],
+    ['getUserBookingDetailAction', () => getUserBookingDetailAction('u1', 'b1'), 'view_user_booking', 'booking', 'b1'],
+    ['getUserPrivatizationDetailAction', () => getUserPrivatizationDetailAction('u1', 'p1'), 'view_user_privatization', 'privatization', 'p1'],
+    ['getPrivatizationConversationAction', () => getPrivatizationConversationAction('u1', 'p1'), 'view_privatization_chat', 'privatization', 'p1'],
+    ['getChatFileUrlAction', () => getChatFileUrlAction('u1', 'p1', FILE), 'view_chat_file', 'privatization', 'p1'],
   ])('%s', async (_name, run, action, targetType, targetId) => {
     await expect(run()).resolves.toMatchObject({ ok: true });
     expect(logged()).toEqual([expect.objectContaining({ action, target_type: targetType, target_id: targetId, performed_by: 'admin-1' })]);
     expect(JSON.stringify(logged())).not.toContain('client@exemple.fr');
+    expect(JSON.stringify(logged())).not.toMatch(/Motif privé|Bonjour/);
   });
 
   it('fiche CRM : favoris lus dans user_favorites, visites honorées comptées par restaurant', async () => {
@@ -75,8 +94,9 @@ describe('consultations journalisées', () => {
     tables.bookings = (calls: Calls) => {
       const head = calls.find(([m]) => m === 'select')?.[2] as { head?: boolean } | undefined;
       if (!head?.head) return { data: [], error: null };
-      countQueries.push(calls);
       const rid = calls.find(([m, col]) => m === 'eq' && col === 'restaurant_id')?.[2] as string;
+      if (!rid) return { count: 0, error: null }; // statistiques de la fiche
+      countQueries.push(calls);
       return rid === 'r4' ? { count: null, error: { message: 'timeout' } } : { count: counts[rid], error: null };
     };
     const result = await getCrmProfileAction('u1');
@@ -147,6 +167,10 @@ describe('consultations journalisées', () => {
     await expect(listUsersAction({})).resolves.toEqual(refused);
     await expect(getRestaurantsAction({})).resolves.toEqual(refused);
     await expect(getKbisUrlAction('r1')).resolves.toEqual({ ok: false, error: expect.stringMatching(/journal/) });
+    await expect(getUserBookingDetailAction('u1', 'b1')).resolves.toEqual(refused);
+    await expect(getUserPrivatizationDetailAction('u1', 'p1')).resolves.toEqual(refused);
+    await expect(getPrivatizationConversationAction('u1', 'p1')).resolves.toEqual(refused);
+    await expect(getChatFileUrlAction('u1', 'p1', FILE)).resolves.toEqual(refused);
     expect(createSignedUrl).not.toHaveBeenCalled();
   });
 });
