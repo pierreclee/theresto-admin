@@ -10,6 +10,7 @@ import { useRestaurants } from '@/lib/hooks/useRestaurants';
 import { TO_REVIEW_STATUSES } from '@/lib/constants/approval';
 import { useOpenIncidentCount } from '@/lib/hooks/usePrivatizationIncidents';
 import { useOntimePendingCount } from '@/lib/hooks/useOntime';
+import { useAdminBadgesEnabled } from '@/lib/hooks/useNotifications';
 import {
   LayoutDashboard,
   Store,
@@ -43,13 +44,13 @@ const routes: { href: string; label: string; icon: React.ElementType; exact?: bo
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { adminUser, signOut, isAdmin, sessionValid } = useAuth();
+  const { adminUser, signOut } = useAuth();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // Badges : aucune requête sur les pages de connexion ni hors session admin valide
-  // (sinon une session expirée renvoie des 500 à chaque essai).
-  const badgesEnabled = !pathname.startsWith('/auth/') && isAdmin && sessionValid;
+  // (même condition que la cloche de l'en-tête).
+  const badgesEnabled = useAdminBadgesEnabled();
   const { data: pendingData } = useRestaurants({ status: TO_REVIEW_STATUSES }, { enabled: badgesEnabled });
   const openIncidentCount = useOpenIncidentCount(badgesEnabled);
   const ontimePendingCount = useOntimePendingCount(badgesEnabled);
