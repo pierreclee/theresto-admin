@@ -66,11 +66,11 @@ export function NotificationsMenu() {
   // Liste arrivée pendant que le panneau est ouvert (première lecture, nouvel essai) : figée à son tour.
   if (open && !openedFeed && data) setOpenedFeed(data);
 
-  const seenFor = openedFeed?.computedAt;
+  // Repère posé une fois par liste figée : son computedAt et les clés des éléments affichés.
   const { mutate: markSeenMutate } = markSeen;
   useEffect(() => {
-    if (seenFor) markSeenMutate(seenFor);
-  }, [seenFor, markSeenMutate]);
+    if (openedFeed) markSeenMutate({ seenAt: openedFeed.computedAt, keys: openedFeed.items.map(notificationKey) });
+  }, [openedFeed, markSeenMutate]);
 
   const close = (restoreFocus: boolean) => {
     setOpen(false);

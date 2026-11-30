@@ -99,33 +99,42 @@ describe('getNotificationFeedAction', () => {
 });
 
 describe('markNotificationsSeenAction', () => {
-  it('pose le repère de l admin de la session à la date donnée', async () => {
+  it('pose le repère de l admin de la session : date telle quelle (microsecondes) et clés affichées', async () => {
     rpc.mockResolvedValue({ data: '2026-11-30T09:12:00+00:00', error: null });
-    const result = await markNotificationsSeenAction(T0);
+    const precise = '2026-11-30T09:12:00.123456+00:00';
+    const result = await markNotificationsSeenAction(precise, ['a:b:c', 'new_accounts::', 'a:b:c']);
     expect(rpc).toHaveBeenCalledWith('admin_mark_notifications_seen', {
       p_admin: 'admin-1',
-      p_seen_at: '2026-11-30T09:12:00.000Z',
+      p_seen_at: precise,
+      p_seen_keys: ['a:b:c', 'new_accounts::'],
     });
     expect(result).toEqual({ ok: true, data: '2026-11-30T09:12:00+00:00' });
     expect(logInsert).not.toHaveBeenCalled();
   });
 
   it('date illisible : refusée sans appel', async () => {
-    expect(await markNotificationsSeenAction('pas une date')).toEqual({
+    expect(await markNotificationsSeenAction('pas une date', [])).toEqual({
       ok: false, code: 'invalid-argument', error: 'Date invalide.',
     });
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('clés invalides : refusées sans appel', async () => {
+    for (const keys of [null, [42], [''], ['x'.repeat(301)], Array.from({ length: 501 }, (_, i) => `k${i}`)]) {
+      expect(await markNotificationsSeenAction(T0, keys as unknown as string[])).toMatchObject({ ok: false, code: 'invalid-argument' });
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('erreur de la base : résultat ok:false', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'denied' } });
-    const result = await markNotificationsSeenAction(T0);
+    const result = await markNotificationsSeenAction(T0, []);
     expect(result).toEqual({ ok: false, code: 'permission-denied', error: 'Impossible de marquer les notifications comme vues.' });
   });
 
   it('sans session admin : aucune écriture', async () => {
     (requireAdmin as jest.Mock).mockRejectedValueOnce(new Error('Unauthorized'));
-    await expect(markNotificationsSeenAction(T0)).rejects.toThrow('Unauthorized');
+    await expect(markNotificationsSeenAction(T0, [])).rejects.toThrow('Unauthorized');
     expect(rpc).not.toHaveBeenCalled();
   });
 });

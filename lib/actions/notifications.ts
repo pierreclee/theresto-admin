@@ -94,20 +94,34 @@ export async function getNotificationFeedAction(): Promise<ActionResult<Notifica
   };
 }
 
+const MAX_SEEN_KEYS = 500;
+const MAX_KEY_LENGTH = 300;
+
 /**
  * Pose le repère « vu jusqu'à » de l'admin de la session à `seenAt`, le `computedAt` de la
- * liste affichée (un élément arrivé entre la lecture et l'ouverture reste nouveau). Monotone et
- * borné à now() par la base. Renvoie le repère enregistré.
+ * liste affichée, transmis tel quel (une conversion en Date perdrait les microsecondes), avec
+ * les clés des éléments affichés : un élément arrivé entre la lecture et l'ouverture reste
+ * nouveau. Monotone et borné à now() par la base. Renvoie le repère enregistré.
  */
-export async function markNotificationsSeenAction(seenAt: string): Promise<ActionResult<string | null>> {
+export async function markNotificationsSeenAction(
+  seenAt: string,
+  seenKeys: string[],
+): Promise<ActionResult<string | null>> {
   const admin = await requireAdmin();
-  if (typeof seenAt !== 'string' || Number.isNaN(Date.parse(seenAt))) {
+  if (typeof seenAt !== 'string' || seenAt.length > 64 || Number.isNaN(Date.parse(seenAt))) {
     return { ok: false, code: 'invalid-argument', error: 'Date invalide.' };
+  }
+  if (
+    !Array.isArray(seenKeys) || seenKeys.length > MAX_SEEN_KEYS
+    || !seenKeys.every((k) => typeof k === 'string' && k.length > 0 && k.length <= MAX_KEY_LENGTH)
+  ) {
+    return { ok: false, code: 'invalid-argument', error: 'Liste invalide.' };
   }
   const db = await getAdminClient();
   const { data, error } = await db.rpc('admin_mark_notifications_seen', {
     p_admin: admin.id,
-    p_seen_at: new Date(seenAt).toISOString(),
+    p_seen_at: seenAt,
+    p_seen_keys: [...new Set(seenKeys)],
   });
   if (error) return dbFailure(error, 'Impossible de marquer les notifications comme vues.');
   return { ok: true, data: str(data) };

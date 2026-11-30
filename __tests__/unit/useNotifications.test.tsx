@@ -15,7 +15,7 @@ jest.mock('next/navigation', () => ({ usePathname: () => pathname }));
 jest.mock('@/lib/hooks/useAuth', () => ({ useAuth: () => auth }));
 jest.mock('@/lib/actions/notifications', () => ({
   getNotificationFeedAction: () => getFeed(),
-  markNotificationsSeenAction: (seenAt: string) => markSeen(seenAt),
+  markNotificationsSeenAction: (seenAt: string, keys: string[]) => markSeen(seenAt, keys),
 }));
 
 import { useAdminBadgesEnabled, useMarkNotificationsSeen, useNotifications } from '@/lib/hooks/useNotifications';
@@ -78,8 +78,8 @@ describe('useMarkNotificationsSeen', () => {
     const { client, wrapper } = setup();
     const invalidate = jest.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useMarkNotificationsSeen(), { wrapper });
-    await act(async () => { await result.current.mutateAsync(feed.computedAt); });
-    expect(markSeen).toHaveBeenCalledWith(feed.computedAt);
+    await act(async () => { await result.current.mutateAsync({ seenAt: feed.computedAt, keys: ['k1'] }); });
+    expect(markSeen).toHaveBeenCalledWith(feed.computedAt, ['k1']);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_KEY });
   });
 });

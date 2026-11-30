@@ -103,7 +103,13 @@ describe('NotificationsMenu', () => {
     expect(within(panel).getAllByTestId('unseen-dot')).toHaveLength(1);
 
     expect(markSeen).toHaveBeenCalledTimes(1);
-    expect(markSeen).toHaveBeenCalledWith(COMPUTED_AT);
+    expect(markSeen).toHaveBeenCalledWith({
+      seenAt: COMPUTED_AT,
+      keys: [
+        'restaurant_approval:pending:r1', 'kbis_to_verify::r2', 'booking_dispute:needs_response:du_1',
+        'new_accounts::', 'ontime_contested::', 'restaurant_alert:subscription_unpaid:r3', 'erasure_blocked::',
+      ],
+    });
   });
 
   it('liste affichée figée après le repère : le point « nouveau » reste visible', () => {

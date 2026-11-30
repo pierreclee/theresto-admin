@@ -41,11 +41,12 @@ export function useNotifications() {
   });
 }
 
-/** Repère « vu jusqu'à » posé au `computedAt` de la liste affichée, puis liste relue. */
+/** Repère « vu jusqu'à » posé au `computedAt` et aux clés de la liste affichée, puis liste relue. */
 export function useMarkNotificationsSeen() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (seenAt: string) => unwrapAction(markNotificationsSeenAction(seenAt)),
+    mutationFn: ({ seenAt, keys }: { seenAt: string; keys: string[] }) =>
+      unwrapAction(markNotificationsSeenAction(seenAt, keys)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY }),
     onError: (error) => console.error('[notifications] repère non enregistré', error),
   });
