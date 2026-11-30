@@ -54,8 +54,8 @@ export default function MFAChallengePage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50">
-      <div className="w-full max-w-md p-8 bg-white rounded-lg shadow-lg">
+    <div className="flex items-center justify-center min-h-screen bg-gray-50 px-4 py-8">
+      <div className="w-full max-w-md p-6 sm:p-8 bg-white rounded-lg shadow-lg">
         <h1 className="text-2xl font-bold text-center mb-2 text-gray-900">Vérification MFA</h1>
         <p className="text-center text-gray-600 mb-8">
           Entrez le code de votre application authenticatrice

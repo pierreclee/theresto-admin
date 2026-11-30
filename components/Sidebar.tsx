@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { SIDEBAR_ID, useIsDesktop, useSidebarDrawer } from '@/components/SidebarDrawer';
 import { useRestaurants } from '@/lib/hooks/useRestaurants';
 import { TO_REVIEW_STATUSES } from '@/lib/constants/approval';
 import { useOpenIncidentCount } from '@/lib/hooks/usePrivatizationIncidents';
@@ -23,6 +24,7 @@ import {
   Timer,
   Scale,
   Inbox,
+  X,
 } from 'lucide-react';
 
 const routes: { href: string; label: string; icon: React.ElementType; exact?: boolean; badge?: boolean }[] = [
@@ -52,6 +54,30 @@ export function Sidebar() {
   const openIncidentCount = useOpenIncidentCount(badgesEnabled);
   const ontimePendingCount = useOntimePendingCount(badgesEnabled);
 
+  // Tiroir (téléphone) : fermé par le voile, Échap ou un changement de route.
+  const { open, setOpen } = useSidebarDrawer();
+  const isDesktop = useIsDesktop();
+  const drawerOpen = open && !isDesktop;
+  const asideRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    // Focus sur le premier lien du menu à l'ouverture, retour au bouton ☰ à la fermeture.
+    const opener = document.activeElement as HTMLElement | null;
+    asideRef.current?.querySelector<HTMLElement>('nav a')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [drawerOpen, setOpen]);
+
   if (pathname.startsWith('/auth/')) return null;
 
   const handleLogout = async () => {
@@ -68,9 +94,27 @@ export function Sidebar() {
     route.exact ? pathname === route.href : pathname.startsWith(route.href);
 
   return (
-    <aside className="w-64 bg-[#0F1629] text-white h-screen fixed left-0 top-0 flex flex-col z-40">
+    <>
+    {/* Voile du tiroir (téléphone seulement) */}
+    {drawerOpen && (
+      <div
+        aria-hidden="true"
+        onClick={() => setOpen(false)}
+        className="fixed inset-0 z-40 bg-black/50 md:hidden"
+      />
+    )}
+    <aside
+      id={SIDEBAR_ID}
+      ref={asideRef}
+      aria-label="Navigation principale"
+      // Hors de l'écran sous `md` quand le tiroir est fermé : ni focus ni lecteur d'écran.
+      inert={!isDesktop && !open}
+      className={`w-64 bg-[#0F1629] text-white h-dvh fixed left-0 top-0 flex flex-col z-50 md:z-40 transition-transform duration-200 ease-out md:translate-x-0 ${
+        open ? 'translate-x-0' : '-translate-x-full'
+      }`}
+    >
       {/* Logo */}
-      <div className="px-6 py-5 border-b border-white/10">
+      <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-[#FF6B35] flex items-center justify-center flex-shrink-0">
             <span className="text-white font-black text-sm">TR</span>
@@ -80,6 +124,14 @@ export function Sidebar() {
             <p className="text-[10px] text-white/40 uppercase tracking-widest">Administration</p>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          aria-label="Fermer le menu"
+          className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-white/60 hover:bg-white/10 hover:text-white"
+        >
+          <X size={18} />
+        </button>
       </div>
 
       {/* Navigation */}
@@ -148,5 +200,6 @@ export function Sidebar() {
         </div>
       </div>
     </aside>
+    </>
   );
 }

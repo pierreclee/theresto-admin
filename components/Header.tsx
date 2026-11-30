@@ -2,26 +2,36 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Bell, Server } from 'lucide-react';
+import { Bell, Menu, Server } from 'lucide-react';
+import { SIDEBAR_ID, useSidebarDrawer } from '@/components/SidebarDrawer';
 import { getClientEnvironment } from '@/lib/supabase/client';
 import type { AppEnvironment } from '@/lib/supabase/config';
 
+// Mêmes libellés que la barre latérale (components/Sidebar.tsx).
 const pageTitles: Record<string, string> = {
   '/': 'Tableau de bord',
+  '/approvals': 'Approbations',
   '/restaurants': 'Restaurants',
+  '/access-requests': 'Demandes d’espace',
   '/users': 'Utilisateurs',
+  '/ontime': 'OnTime',
+  '/incidents': 'Incidents de paiement',
+  '/disputes': 'Litiges',
+  '/links': 'Liens & QR',
   '/monitoring': 'Monitoring',
   '/config': 'Configuration',
 };
 
-function getPageTitle(pathname: string): string {
+export function getPageTitle(pathname: string): string {
   if (pageTitles[pathname]) return pageTitles[pathname];
   if (pathname.startsWith('/restaurants/')) return 'Détail restaurant';
+  if (pathname.startsWith('/links/')) return 'Détail du lien';
   return 'Administration';
 }
 
 export function Header() {
   const pathname = usePathname();
+  const { open, toggle } = useSidebarDrawer();
   const [env, setEnv] = useState<AppEnvironment>('staging');
 
   useEffect(() => {
@@ -39,13 +49,25 @@ export function Header() {
   });
 
   return (
-    <header className="fixed top-0 left-64 right-0 h-14 bg-white border-b border-gray-100 flex items-center justify-between px-6 z-30">
-      <div>
-        <h1 className="text-sm font-semibold text-gray-900">{title}</h1>
-        <p className="text-xs text-gray-400 capitalize">{date}</p>
+    <header className="fixed top-0 left-0 md:left-64 right-0 h-14 bg-white border-b border-gray-100 flex items-center justify-between gap-3 px-4 md:px-6 z-30">
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
+          aria-expanded={open}
+          aria-controls={SIDEBAR_ID}
+          className="md:hidden -ml-1 w-9 h-9 rounded-lg flex items-center justify-center text-gray-600 hover:bg-gray-100 flex-shrink-0"
+        >
+          <Menu size={20} />
+        </button>
+        <div className="min-w-0">
+          <h1 className="text-sm font-semibold text-gray-900 truncate">{title}</h1>
+          <p className="hidden sm:block text-xs text-gray-400 capitalize">{date}</p>
+        </div>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3 md:gap-4 flex-shrink-0">
         {/* Environment Badge */}
         <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
           env === 'production' 
