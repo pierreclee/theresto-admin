@@ -265,16 +265,31 @@ async function ownedPrivatization(
   return { error: false, row: row && row.organizer_user_id === userId ? row : null };
 }
 
-/** Conversations liées à la privatisation : privatizations.chat_id et chats.privatization_id. */
-async function privatizationChatIds(adminDb: AdminDb, privatizationId: string, chatId: unknown): Promise<string[]> {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Conversations liées à la privatisation : chats.privatization_id = id, plus
+ * privatizations.chat_id seulement si cette conversation désigne la privatisation ou
+ * appartient à l'organisateur (une colonne seule ne suffit pas). null : lecture en échec.
+ */
+async function privatizationChatIds(
+  adminDb: AdminDb, privatizationId: string, chatId: unknown, organizerId: string,
+): Promise<string[] | null> {
+  const { data, error } = await adminDb.from('chats').select('id').eq('privatization_id', privatizationId);
+  if (error || !Array.isArray(data)) return null;
   const ids = new Set<string>();
-  if (typeof chatId === 'string' && chatId) ids.add(chatId);
-  const { data } = await adminDb.from('chats').select('id').eq('privatization_id', privatizationId);
-  if (Array.isArray(data)) for (const c of data as Row[]) if (typeof c.id === 'string') ids.add(c.id);
+  for (const c of data as Row[]) if (typeof c.id === 'string') ids.add(c.id);
+  if (typeof chatId === 'string' && UUID_RE.test(chatId) && !ids.has(chatId)) {
+    const { data: chat, error: chatError } = await adminDb
+      .from('chats').select('id, privatization_id, user_id').eq('id', chatId).maybeSingle();
+    const c = chatError ? null : (chat as Row | null);
+    const sameId = (v: unknown, id: string) => typeof v === 'string' && v.toLowerCase() === id.toLowerCase();
+    if (c && sameId(c.id, chatId) && (sameId(c.privatization_id, privatizationId) || sameId(c.user_id, organizerId))) {
+      ids.add(chatId);
+    }
+  }
   return [...ids];
 }
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Détail d'une privatisation de l'organisateur : formule, devis et versions (jamais l'IP ni la
@@ -305,7 +320,7 @@ export async function getUserPrivatizationDetailAction(
       ? adminDb.from('event_formulas').select('name, description, type, price_per_person')
         .eq('id', formulaId).eq('restaurant_id', p.restaurant_id).maybeSingle()
       : Promise.resolve(noFormula),
-    privatizationChatIds(adminDb, privatizationId, p.chat_id),
+    privatizationChatIds(adminDb, privatizationId, p.chat_id, userId),
   ]);
 
   if (!(await logAdminAction(admin, {
@@ -325,7 +340,7 @@ export async function getUserPrivatizationDetailAction(
     quoteVersions: mapRows(versionsRes, toQuoteVersion),
     payments: mapRows(paymentsRes, toPrivatizationPayment),
     refunds: mapRows(refundsRes, toPrivatizationRefund),
-    hasChat: chatIds.length > 0,
+    hasChat: chatIds !== null && chatIds.length > 0,
   }) };
 }
 
@@ -346,7 +361,8 @@ export async function getPrivatizationConversationAction(
   const owned = await ownedPrivatization(adminDb, userId, privatizationId, 'id, organizer_user_id, chat_id');
   if (owned.error) return { ok: false, error: 'Privatisation illisible' };
   if (!owned.row) return { ok: false, error: 'Privatisation introuvable pour ce compte' };
-  const chatIds = await privatizationChatIds(adminDb, privatizationId, owned.row.chat_id);
+  const chatIds = await privatizationChatIds(adminDb, privatizationId, owned.row.chat_id, userId);
+  if (chatIds === null) return { ok: false, error: 'Conversation illisible' };
   if (chatIds.length === 0) return { ok: true, data: { messages: [], truncated: false } };
 
   const { data, error } = await adminDb
@@ -387,7 +403,8 @@ export async function getChatFileUrlAction(
   const owned = await ownedPrivatization(adminDb, userId, privatizationId, 'id, organizer_user_id, chat_id');
   if (owned.error) return { ok: false, error: 'Privatisation illisible' };
   if (!owned.row) return { ok: false, error: 'Privatisation introuvable pour ce compte' };
-  const chatIds = await privatizationChatIds(adminDb, privatizationId, owned.row.chat_id);
+  const chatIds = await privatizationChatIds(adminDb, privatizationId, owned.row.chat_id, userId);
+  if (chatIds === null) return { ok: false, error: 'Conversation illisible' };
   const chatId = chatFileBelongsTo(path, chatIds);
   if (!chatId) return { ok: false, error: 'Ce fichier n’appartient pas à cette privatisation' };
 

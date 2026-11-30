@@ -308,6 +308,32 @@ describe('fichiers chat-files', () => {
     expect(createSignedUrl).not.toHaveBeenCalled();
   });
 
+  it('privatizations.chat_id seul ne suffit pas : conversation d une autre privatisation refusée', async () => {
+    tables.chats = (calls: Calls) => (has(calls, 'maybeSingle')
+      ? { data: { id: CHAT, privatization_id: 'p-autre', user_id: 'u-autre' }, error: null }
+      : { data: [], error: null });
+    const r = await getChatFileUrlAction('u1', 'p1', fileUrl(`chat_attachments/${CHAT}/a.pdf`));
+    expect(r.ok).toBe(false);
+    expect(createSignedUrl).not.toHaveBeenCalled();
+    await expect(getPrivatizationConversationAction('u1', 'p1')).resolves.toEqual({ ok: true, data: { messages: [], truncated: false } });
+    expect(queries.some((q) => q.table === 'messages')).toBe(false);
+  });
+
+  it('privatizations.chat_id accepté si la conversation est celle de l organisateur', async () => {
+    tables.chats = (calls: Calls) => (has(calls, 'maybeSingle')
+      ? { data: { id: CHAT, privatization_id: null, user_id: 'u1' }, error: null }
+      : { data: [], error: null });
+    await expect(getChatFileUrlAction('u1', 'p1', fileUrl(`chat_attachments/${CHAT}/a.pdf`)))
+      .resolves.toEqual({ ok: true, url: 'https://signed' });
+  });
+
+  it('conversations illisibles : refus, ni journal ni lien', async () => {
+    tables.chats = { data: null, error: { message: 'boom' } };
+    await expect(getChatFileUrlAction('u1', 'p1', fileUrl(`chat_attachments/${CHAT}/a.pdf`))).resolves.toMatchObject({ ok: false });
+    await expect(getPrivatizationConversationAction('u1', 'p1')).resolves.toMatchObject({ ok: false, error: 'Conversation illisible' });
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it('privatisation d un autre compte : refusé', async () => {
     const r = await getChatFileUrlAction('u2', 'p1', fileUrl(`chat_attachments/${CHAT}/a.pdf`));
     expect(r.ok).toBe(false);
