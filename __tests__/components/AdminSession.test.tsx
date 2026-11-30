@@ -128,6 +128,8 @@ describe("AuthProvider : échéance des 2 h sans événement d'authentification"
 
   it("renvoie vers le challenge à l'échéance du code TOTP, pas avant", async () => {
     jest.useFakeTimers();
+    // Seconde ronde : les horodatages TOTP sont arrondis à la seconde (sinon échéance à 59,x s).
+    jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
     getAuthenticatorAssuranceLevel.mockResolvedValue(aal2(ADMIN_SESSION_MAX_AGE_SECONDS - 60));
     renderApp();
     await screen.findByText('tableau de bord');
@@ -142,6 +144,8 @@ describe("AuthProvider : échéance des 2 h sans événement d'authentification"
 
   it("annule l'échéance au démontage", async () => {
     jest.useFakeTimers();
+    // Seconde ronde : les horodatages TOTP sont arrondis à la seconde (sinon échéance à 59,x s).
+    jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
     getAuthenticatorAssuranceLevel.mockResolvedValue(aal2(ADMIN_SESSION_MAX_AGE_SECONDS - 60));
     const { unmount } = renderApp();
     await screen.findByText('tableau de bord');
@@ -153,6 +157,8 @@ describe("AuthProvider : échéance des 2 h sans événement d'authentification"
 
   it("repousse l'échéance quand un nouveau code TOTP est vérifié", async () => {
     jest.useFakeTimers();
+    // Seconde ronde : les horodatages TOTP sont arrondis à la seconde (sinon échéance à 59,x s).
+    jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
     getAuthenticatorAssuranceLevel.mockResolvedValue(aal2(ADMIN_SESSION_MAX_AGE_SECONDS - 60));
     renderApp();
     await screen.findByText('tableau de bord');
