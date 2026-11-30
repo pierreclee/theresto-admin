@@ -281,6 +281,24 @@ describe('privatisations', () => {
   });
 });
 
+describe('garde-fou des colonnes', () => {
+  it('aucune lecture de la fiche ne demande coordonnées, identifiants Stripe ni trace de signature', async () => {
+    await getCrmProfileAction('u1');
+    await getUserBookingDetailAction('u1', 'b1');
+    await getUserPrivatizationDetailAction('u1', 'p1');
+    await getPrivatizationConversationAction('u1', 'p1');
+    await getChatFileUrlAction('u1', 'p1', fileUrl(`chat_attachments/${CHAT}/a.pdf`));
+    const selects = queries
+      .filter((q) => q.table !== 'users')
+      .map((q) => String(q.calls.find(([m]) => m === 'select')?.[1] ?? ''));
+    expect(selects.length).toBeGreaterThan(10);
+    for (const cols of selects) {
+      expect(cols).not.toMatch(/customer_phone|customer_email|stripe_|organizer_email|organizer_phone|signer_ip|signature_audit/);
+      expect(cols).not.toBe('*');
+    }
+  });
+});
+
 describe('fichiers chat-files', () => {
   it('lien signé de 5 minutes, après le journal, pour un fichier de la conversation liée', async () => {
     tables.chats = { data: [{ id: OTHER_CHAT }], error: null }; // chats.privatization_id en plus de chat_id
