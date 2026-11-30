@@ -13,6 +13,7 @@ import { TO_REVIEW_STATUSES } from '@/lib/constants/approval';
 import { hasRecentTotp, RECENT_MFA_REQUIRED_MESSAGE } from '@/lib/utils/recentMfa';
 import { normalizeSubscriptionPlan, type SubscriptionPlanKey } from '@/lib/utils/subscriptionPlan';
 import { ADMIN_LOG_FAILED_MESSAGE, adminLogRefusal, logAdminAction, type AdminLogRefusal } from '@/lib/audit/adminLog';
+import { ADMIN_LOG_WRITE_FAILED_MESSAGE } from '@/lib/audit/messages';
 import { parisDayStart, PLATFORM_LOG_COLUMNS, toAuditLog, type PlatformLogRow } from '@/lib/utils/auditLog';
 
 // Consultation d'une donnée personnelle : refusée (résultat, pas exception) si le journal échoue (D2).
@@ -134,6 +135,39 @@ export async function getKbisUrlAction(
     .createSignedUrl(path, 300);
   if (signError || !signed) return { ok: false, error: signError?.message ?? 'Lien indisponible' };
   return { ok: true, url: signed.signedUrl };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Kbis vérifié par l'admin (RPC admin_mark_kbis_verified, clé service) : retire l'élément
+ * « Kbis déposé à vérifier » de la cloche. Journal verify_kbis écrit AVANT l'appel : sans
+ * ligne au journal, rien n'est enregistré (refus typé audit-log-failed).
+ */
+export async function markKbisVerifiedAction(
+  restaurantId: string,
+): Promise<{ ok: true; data: { verifiedAt: string | null } } | { ok: false; code?: string; error: string }> {
+  const admin = await requireAdmin();
+  if (typeof restaurantId !== 'string' || !UUID_RE.test(restaurantId)) {
+    return { ok: false, code: 'invalid-argument', error: 'Restaurant introuvable.' };
+  }
+  if (!(await logAdminAction(admin, { action: 'verify_kbis', targetType: 'kbis', targetId: restaurantId }))) {
+    return adminLogRefusal(ADMIN_LOG_WRITE_FAILED_MESSAGE);
+  }
+  const adminDb = await getAdminClient();
+  const { data, error } = await adminDb.rpc('admin_mark_kbis_verified', { p_restaurant: restaurantId, p_admin: admin.id });
+  if (error) {
+    // Code seulement : jamais le message brut de la base.
+    console.error('[markKbisVerifiedAction] refus de la base :', error.code ?? 'erreur');
+    // Refus de la base : PT404 restaurant inconnu ou anonymisé, PT409 aucun Kbis déposé, 42501 pas un admin.
+    if (error.code === 'PT404') return { ok: false, code: 'not-found', error: 'Restaurant introuvable.' };
+    if (error.code === 'PT409') return { ok: false, code: 'conflict', error: 'Aucun Kbis déposé pour ce restaurant.' };
+    if (error.code === '42501') return { ok: false, code: 'permission-denied', error: 'Compte administrateur requis.' };
+    return { ok: false, code: error.code ?? 'internal', error: 'Impossible d’enregistrer la vérification. Réessayez.' };
+  }
+  // Date renvoyée telle quelle (timestamptz) ou dans un objet ; absente : la fiche relue la donnera.
+  const raw = data && typeof data === 'object' ? (data as Record<string, unknown>).kbis_verified_at ?? (data as Record<string, unknown>).verified_at : data;
+  return { ok: true, data: { verifiedAt: typeof raw === 'string' && raw !== '' ? raw : null } };
 }
 
 /** auditLogged=false si l'écriture du journal échoue (la modification est alors déjà faite, D2). */

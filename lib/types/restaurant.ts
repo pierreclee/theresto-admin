@@ -42,6 +42,8 @@ export interface Restaurant {
   kbis_required_later?: boolean | null;
   /** Date du dépôt du Kbis enregistré ; NULL pour un Kbis d'avant cette colonne. */
   kbis_submitted_at?: string | null;
+  /** Date de la vérification du Kbis par un admin (admin_mark_kbis_verified) ; NULL sinon. */
+  kbis_verified_at?: string | null;
   /** Dates de la validation et du refus par l'admin (admin-onboarding). */
   approval_approved_at?: string | null;
   approval_rejected_at?: string | null;

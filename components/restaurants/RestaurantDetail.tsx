@@ -38,6 +38,8 @@ import { PendingLapsesSection, RestaurantAlertsBox } from './PendingLapsesSectio
 import { OntimeSection } from './OntimeSection';
 import { RechargesSection } from './RechargesSection';
 import { SubscriptionModal } from './SubscriptionModal';
+import { Modal } from '@/components/shared/Modal';
+import { useMarkKbisVerified } from '@/lib/hooks/useRestaurants';
 import { ApprovalModal } from './ApprovalModal';
 import { EditRestaurantModal } from './EditRestaurantModal';
 import { TO_REVIEW_STATUSES } from '@/lib/constants/approval';
@@ -245,13 +247,29 @@ export const KBIS_STATE_LABELS: Record<Exclude<KbisState, 'available'>, string> 
   missing: 'Non fourni',
 };
 
+const formatKbisDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Vérifié depuis le dernier dépôt (un nouveau dépôt redemande une vérification). */
+export function kbisVerifiedSinceSubmission(
+  r: Pick<Restaurant, 'kbis_verified_at' | 'kbis_submitted_at'>,
+): boolean {
+  if (!r.kbis_verified_at) return false;
+  if (!r.kbis_submitted_at) return true;
+  return Date.parse(r.kbis_verified_at) >= Date.parse(r.kbis_submitted_at);
+}
+
 export function KbisRow({ restaurant }: { restaurant: Restaurant }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
+  // Date renvoyée par la vérification, en attendant la fiche relue.
+  const [verifiedNow, setVerifiedNow] = useState<string | null>(null);
+  const markVerified = useMarkKbisVerified();
   const state = kbisState(restaurant);
-  const submittedAt = restaurant.kbis_submitted_at
-    ? new Date(restaurant.kbis_submitted_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
-    : null;
+  const submittedAt = restaurant.kbis_submitted_at ? formatKbisDate(restaurant.kbis_submitted_at) : null;
+  const verifiedAt = kbisVerifiedSinceSubmission(restaurant) ? restaurant.kbis_verified_at! : verifiedNow;
 
   const open = async () => {
     setLoading(true);
@@ -269,6 +287,23 @@ export function KbisRow({ restaurant }: { restaurant: Restaurant }) {
     }
   };
 
+  const confirmVerified = async () => {
+    setVerifyError('');
+    try {
+      const result = await markVerified.mutateAsync(restaurant.id);
+      setVerifiedNow(result.verifiedAt ?? new Date().toISOString());
+      setConfirming(false);
+    } catch (e) {
+      setVerifyError(actionErrorMessage(e, 'Impossible d’enregistrer la vérification. Réessayez.'));
+    }
+  };
+
+  const closeConfirm = () => {
+    if (markVerified.isPending) return;
+    setConfirming(false);
+    setVerifyError('');
+  };
+
   return (
     <div className="flex items-start gap-3 py-3 border-b border-gray-50 last:border-0">
       <div className="w-7 h-7 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -278,14 +313,31 @@ export function KbisRow({ restaurant }: { restaurant: Restaurant }) {
         <p className="text-xs text-gray-400 mb-0.5">Extrait Kbis</p>
         {state === 'available' ? (
           <>
-            <button
-              onClick={open}
-              disabled={loading}
-              className="text-sm font-medium text-[#FF6B35] hover:underline disabled:opacity-50"
-            >
-              {loading ? 'Ouverture…' : 'Voir le Kbis'}
-            </button>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <button
+                onClick={open}
+                disabled={loading}
+                className="text-sm font-medium text-[#FF6B35] hover:underline disabled:opacity-50"
+              >
+                {loading ? 'Ouverture…' : 'Voir le Kbis'}
+              </button>
+              {!verifiedAt && (
+                <button
+                  type="button"
+                  onClick={() => setConfirming(true)}
+                  className="text-sm font-medium text-gray-600 hover:text-gray-900 hover:underline"
+                >
+                  Kbis vérifié
+                </button>
+              )}
+            </div>
             {submittedAt && <p className="text-xs text-gray-400 mt-0.5">Déposé le {submittedAt}</p>}
+            {verifiedAt && (
+              <p className="flex items-center gap-1 text-xs text-green-700 mt-0.5">
+                <CheckCircle2 size={12} aria-hidden="true" />
+                Vérifié le {formatKbisDate(verifiedAt)}
+              </p>
+            )}
           </>
         ) : (
           <p className={`text-sm ${state === 'expected' ? 'text-amber-700' : 'text-gray-400'}`}>
@@ -294,6 +346,38 @@ export function KbisRow({ restaurant }: { restaurant: Restaurant }) {
         )}
         {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
       </div>
+      <Modal
+        isOpen={confirming}
+        onClose={closeConfirm}
+        title="Kbis vérifié ?"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={closeConfirm}
+              disabled={markVerified.isPending}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={confirmVerified}
+              disabled={markVerified.isPending}
+              className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#FF6B35] hover:bg-[#e85d2a] disabled:opacity-50"
+            >
+              {markVerified.isPending ? 'Enregistrement…' : 'Confirmer'}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-sm text-gray-700">
+          Confirmez que vous avez ouvert et contrôlé l’extrait Kbis de ce restaurant. La vérification est
+          enregistrée à votre nom dans le journal d’administration.
+        </p>
+        {verifyError && <p role="alert" className="text-sm text-red-600 mt-3">{verifyError}</p>}
+      </Modal>
     </div>
   );
 }
