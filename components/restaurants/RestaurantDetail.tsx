@@ -259,6 +259,23 @@ export function kbisVerifiedSinceSubmission(
   return Date.parse(r.kbis_verified_at) >= Date.parse(r.kbis_submitted_at);
 }
 
+/**
+ * Bouton « Kbis vérifié » proposé seulement si la base connaît la colonne (`undefined` : migration
+ * pas encore en place) et si le restaurant n'a pas été validé depuis le dépôt (la validation vaut
+ * vérification, comme dans la cloche).
+ */
+export function kbisVerificationOffered(
+  r: Pick<Restaurant, 'kbis_verified_at' | 'kbis_submitted_at' | 'approval_approved_at'>,
+): boolean {
+  if (r.kbis_verified_at === undefined) return false;
+  if (kbisVerifiedSinceSubmission(r)) return false;
+  if (r.approval_approved_at) {
+    if (!r.kbis_submitted_at) return false;
+    if (Date.parse(r.approval_approved_at) >= Date.parse(r.kbis_submitted_at)) return false;
+  }
+  return true;
+}
+
 export function KbisRow({ restaurant }: { restaurant: Restaurant }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -321,7 +338,7 @@ export function KbisRow({ restaurant }: { restaurant: Restaurant }) {
               >
                 {loading ? 'Ouverture…' : 'Voir le Kbis'}
               </button>
-              {!verifiedAt && (
+              {!verifiedAt && kbisVerificationOffered(restaurant) && (
                 <button
                   type="button"
                   onClick={() => setConfirming(true)}

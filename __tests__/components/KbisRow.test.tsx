@@ -77,7 +77,9 @@ describe('KbisRow', () => {
 
 describe('KbisRow : « Kbis vérifié »', () => {
   beforeEach(() => jest.clearAllMocks());
-  const withKbis = { ...base, kbis_path: 'u1/k.pdf', kbis_submitted_at: '2026-12-06T10:00:00Z' } as Restaurant;
+  const withKbis = {
+    ...base, kbis_path: 'u1/k.pdf', kbis_submitted_at: '2026-12-06T10:00:00Z', kbis_verified_at: null,
+  } as Restaurant;
 
   it('confirmation puis vérification enregistrée : date affichée, fiche et cloche relues', async () => {
     markKbisVerified.mockResolvedValue({ ok: true, data: { verifiedAt: '2026-12-07T09:00:00Z' } });
@@ -114,6 +116,21 @@ describe('KbisRow : « Kbis vérifié »', () => {
     render(<KbisRow restaurant={{ ...withKbis, kbis_verified_at: '2026-12-08T10:00:00Z' }} />);
     expect(screen.getByText('Vérifié le 8 décembre 2026')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Kbis vérifié' })).toBeNull();
+  });
+
+  it.each([
+    ['colonne absente de la ligne lue (migration pas en base)', { kbis_verified_at: undefined }],
+    ['validé depuis le dépôt', { approval_approved_at: '2026-12-06T12:00:00Z' }],
+    ['validé au moment du dépôt', { approval_approved_at: '2026-12-06T10:00:00Z' }],
+  ])('pas de bouton : %s', (_label, fields) => {
+    render(<KbisRow restaurant={{ ...withKbis, ...fields }} />);
+    expect(screen.getByRole('button', { name: 'Voir le Kbis' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kbis vérifié' })).toBeNull();
+  });
+
+  it('validé avant le dépôt (parcours accompagné) : bouton proposé', () => {
+    render(<KbisRow restaurant={{ ...withKbis, approval_approved_at: '2026-12-01T10:00:00Z' }} />);
+    expect(screen.getByRole('button', { name: 'Kbis vérifié' })).toBeTruthy();
   });
 
   it('nouveau dépôt après la vérification : à vérifier de nouveau', () => {
