@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { LaunchCard } from '@/components/config/LaunchCard';
 import { ActionError } from '@/lib/api/actionResult';
-import { PLATFORM_LAUNCH_CONFLICT_MESSAGE } from '@/lib/utils/prelaunch';
+import { PLATFORM_LAUNCH_CONFLICT_MESSAGE, prelaunchTesterErrorMessage } from '@/lib/utils/prelaunch';
 import type { PlatformStatus, PrelaunchTester } from '@/lib/types/platformStatus';
 
 const launchMutate = jest.fn();
@@ -237,5 +237,25 @@ describe('LaunchCard : testeurs', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await act(async () => { resolve(); });
+  });
+
+  it.each(['ajout', 'retrait'])('%s : code de plus de 5 minutes (permission-denied), fenêtre gardée', async (kind) => {
+    const refusal = new ActionError(prelaunchTesterErrorMessage('permission-denied'), 'permission-denied');
+    addMutate.mockRejectedValue(refusal);
+    removeMutate.mockRejectedValue(refusal);
+    render(<LaunchCard />);
+    if (kind === 'ajout') {
+      fireEvent.change(screen.getByLabelText('Adresse e-mail'), { target: { value: 'nouveau@exemple.fr' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Afficher les testeurs' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Retirer apple@exemple.fr' })[0]);
+    }
+    fireEvent.change(totp(), { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: kind === 'ajout' ? 'Ajouter' : 'Retirer' }));
+    });
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('5 minutes');
+    expect(totp()).toHaveValue('');
   });
 });

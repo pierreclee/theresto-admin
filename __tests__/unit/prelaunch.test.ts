@@ -144,3 +144,17 @@ describe('Edge Function ancienne', () => {
     expect(prelaunchTesterErrorMessage('invalid-argument', 'email must be a valid address')).not.toContain('trop ancienne');
   });
 });
+
+describe('session non admin', () => {
+  it.each([
+    ['updatePlatformLaunchAction', () => updatePlatformLaunchAction({ launched: false, expectedLaunchUpdatedAt: null })],
+    ['listPrelaunchTestersAction', () => listPrelaunchTestersAction()],
+    ['addPrelaunchTesterAction', () => addPrelaunchTesterAction({ email: 'a@b.fr', label: null })],
+    ['removePrelaunchTesterAction', () => removePrelaunchTesterAction('11111111-1111-1111-1111-111111111111')],
+  ])('%s : requireAdmin en échec, Edge Function jamais appelée', async (_name, call) => {
+    invokeEdgeFunction.mockReset();
+    (requireAdmin as jest.Mock).mockRejectedValueOnce(new Error('Accès refusé'));
+    await expect(call()).rejects.toThrow('Accès refusé');
+    expect(invokeEdgeFunction).not.toHaveBeenCalled();
+  });
+});
