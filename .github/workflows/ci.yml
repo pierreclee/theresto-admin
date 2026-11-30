@@ -14,10 +14,11 @@ on:
       - '**/*.md'
       - 'docs/**'
 
-# Un seul run par branche ou PR : un nouveau push annule le précédent.
+# Un run par réf. En PR, un nouveau push annule le précédent ; sur master, le run
+# en cours va au bout (GitHub ne garde qu'un run en attente par groupe).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
