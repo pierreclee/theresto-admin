@@ -169,4 +169,17 @@ describe('NotificationsMenu', () => {
     fireEvent.click(bell());
     expect(screen.getByText('Certaines sources sont indisponibles')).toBeInTheDocument();
   });
+
+  it('alertes tronquées : même ligne discrète ; sinon rien', () => {
+    query.data = feed([item({})], { alertsTruncated: true });
+    const { unmount } = render(<NotificationsMenu />);
+    fireEvent.click(bell());
+    expect(screen.getByText('Certaines sources sont indisponibles')).toBeInTheDocument();
+    unmount();
+
+    query.data = feed([item({})]);
+    render(<NotificationsMenu />);
+    fireEvent.click(bell());
+    expect(screen.queryByText('Certaines sources sont indisponibles')).toBeNull();
+  });
 });

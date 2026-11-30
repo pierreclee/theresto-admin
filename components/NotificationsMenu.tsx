@@ -192,7 +192,7 @@ export function NotificationsMenu() {
             )}
           </div>
 
-          {shown && shown.degraded.length > 0 && (
+          {shown && (shown.degraded.length > 0 || shown.alertsTruncated) && (
             <p className="px-4 py-2 border-t border-gray-100 text-xs text-gray-400">
               Certaines sources sont indisponibles
             </p>
