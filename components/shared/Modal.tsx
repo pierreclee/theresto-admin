@@ -28,14 +28,14 @@ export function Modal({ isOpen, onClose, title, children, footer, size = 'md' }:
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`bg-white rounded-lg shadow-lg ${sizeMap[size]} w-full mx-4`}
+        className={`bg-white rounded-lg shadow-lg ${sizeMap[size]} w-full max-h-[90dvh] flex flex-col`}
       >
-        <div className="flex justify-between items-center px-6 py-4 border-b border-gray-200">
+        <div className="flex justify-between items-center gap-3 px-6 py-4 border-b border-gray-200 flex-shrink-0">
           <h2 id="modal-title" className="text-lg font-semibold text-gray-900">{title}</h2>
           <button
             onClick={onClose}
@@ -45,8 +45,8 @@ export function Modal({ isOpen, onClose, title, children, footer, size = 'md' }:
             ×
           </button>
         </div>
-        <div className="px-6 py-4">{children}</div>
-        {footer && <div className="px-6 py-4 border-t border-gray-200 flex gap-3 justify-end">{footer}</div>}
+        <div className="px-6 py-4 overflow-y-auto min-h-0">{children}</div>
+        {footer && <div className="px-6 py-4 border-t border-gray-200 flex flex-wrap gap-3 justify-end flex-shrink-0">{footer}</div>}
       </div>
     </div>
   );

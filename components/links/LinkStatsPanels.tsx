@@ -150,7 +150,7 @@ export function LinkStatsPanel({ linkId }: { linkId: string }) {
           <div className="h-40 bg-gray-50 rounded-xl animate-pulse" />
         ) : (
           <>
-            <dl className="grid grid-cols-3 gap-3">
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 ['Scans', nf.format(data.stats.totalHits)],
                 ['Robots et aperçus exclus', nf.format(data.stats.totalBotHits)],

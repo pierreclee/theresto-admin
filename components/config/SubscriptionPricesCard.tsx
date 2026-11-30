@@ -55,7 +55,7 @@ function EditPriceModal({ price, onClose }: { price: SubscriptionPriceInfo; onCl
       <div
         role="dialog"
         aria-modal="true"
-        className="relative bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden"
+        className="relative bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <div>
@@ -210,7 +210,7 @@ export function SubscriptionPricesCard() {
           {sorted.map((price) => (
             <div
               key={price.plan}
-              className="flex items-center justify-between py-4 border-b border-gray-50 last:border-0"
+              className="flex items-center justify-between gap-3 py-4 border-b border-gray-50 last:border-0"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0">

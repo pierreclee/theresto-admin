@@ -211,26 +211,28 @@ function TrendChart({ weeks, minRate }: { weeks: PendingLapseWeek[]; minRate?: n
       <p className="text-xs text-gray-400">Barres grises : semaines antérieures au début du suivi (aucune donnée).</p>
       <details className="text-xs">
         <summary className="cursor-pointer text-gray-500 hover:text-gray-700">Voir le tableau</summary>
-        <table className="w-full mt-2">
-          <thead>
-            <tr className="text-left text-gray-400">
-              <th className="font-medium py-1">Semaine</th>
-              <th className="font-medium py-1 text-right">Reçues</th>
-              <th className="font-medium py-1 text-right">Non confirmées</th>
-              <th className="font-medium py-1 text-right">Taux</th>
-            </tr>
-          </thead>
-          <tbody>
-            {weeks.map((w) => (
-              <tr key={w.period_start} className={`border-t border-gray-50 ${w.tracked ? '' : 'text-gray-300'}`}>
-                <td className="py-1">{shortDay(w.period_start)} – {shortDay(w.period_end)}{w.tracked ? '' : ' (non suivie)'}</td>
-                <td className="py-1 text-right">{w.tracked ? w.total : '—'}</td>
-                <td className="py-1 text-right">{w.tracked ? w.lapsed : '—'}</td>
-                <td className="py-1 text-right">{w.tracked ? formatRate(w.rate) : '—'}</td>
+        <div className="overflow-x-auto mt-2">
+          <table className="w-full min-w-[360px] lg:min-w-0">
+            <thead>
+              <tr className="text-left text-gray-400">
+                <th className="font-medium py-1">Semaine</th>
+                <th className="font-medium py-1 text-right">Reçues</th>
+                <th className="font-medium py-1 text-right">Non confirmées</th>
+                <th className="font-medium py-1 text-right">Taux</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {weeks.map((w) => (
+                <tr key={w.period_start} className={`border-t border-gray-50 ${w.tracked ? '' : 'text-gray-300'}`}>
+                  <td className="py-1">{shortDay(w.period_start)} – {shortDay(w.period_end)}{w.tracked ? '' : ' (non suivie)'}</td>
+                  <td className="py-1 text-right">{w.tracked ? w.total : '—'}</td>
+                  <td className="py-1 text-right">{w.tracked ? w.lapsed : '—'}</td>
+                  <td className="py-1 text-right">{w.tracked ? formatRate(w.rate) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </figure>
   );
@@ -275,7 +277,7 @@ function Closures({ detail, offset, onPage, fetching }: {
     <div className="space-y-2">
       <p className="text-xs font-semibold text-gray-500">Fermetures sans réponse ({closures.days} derniers jours)</p>
       <div className="overflow-x-auto">
-        <table className={`w-full text-sm ${fetching ? 'opacity-60' : ''}`}>
+        <table className={`w-full min-w-[560px] lg:min-w-0 text-sm ${fetching ? 'opacity-60' : ''}`}>
           <thead>
             <tr className="text-left text-xs text-gray-400">
               <th className="font-medium py-1 pr-4">Date</th>

@@ -32,14 +32,14 @@ function ReadOnlyRow({
   value: string;
 }) {
   return (
-    <div className="flex items-center justify-between py-4 border-b border-gray-50 last:border-0">
-      <div className="flex items-center gap-3">
+    <div className="flex items-center justify-between gap-3 py-4 border-b border-gray-50 last:border-0">
+      <div className="flex items-center gap-3 min-w-0">
         <div className="w-8 h-8 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0">
           <Icon size={15} className="text-gray-500" />
         </div>
-        <div>
-          <p className="text-sm font-medium text-gray-800">{label}</p>
-          <p className="text-xs text-gray-400">{description}</p>
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-gray-800 break-words">{label}</p>
+          <p className="text-xs text-gray-400 break-words">{description}</p>
         </div>
       </div>
       <span className="text-sm font-semibold text-gray-500 bg-gray-50 border border-gray-100 px-3 py-1 rounded-lg flex-shrink-0">

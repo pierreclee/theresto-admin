@@ -44,8 +44,8 @@ export default function ShortLinkDetailPage({ params }: { params: Promise<{ id: 
 
       <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-50 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900 font-mono">{domain}/{link.slug}</h2>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-gray-900 font-mono break-all">{domain}/{link.slug}</h2>
             <p className="text-sm text-gray-500 mt-0.5">{link.label ?? 'Sans libellé'} · {link.active ? 'actif' : 'inactif'}</p>
           </div>
           <div className="flex gap-2">

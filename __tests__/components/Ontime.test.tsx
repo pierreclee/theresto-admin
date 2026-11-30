@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { OntimeReport, OntimeSanction } from '@/lib/types/ontime';
 
 // OnTime (chantier C, lot C5) : « Lever aussi » proposé seulement si l'annulation renvoie une
@@ -192,6 +192,22 @@ describe('page OnTime', () => {
     render(<OntimePage />);
     expect(reportsHook).toHaveBeenLastCalledWith('all', 0, RID);
     expect(screen.getByTestId('ontime-restaurant-filter')).toHaveTextContent('Chez Paul');
+  });
+
+  // Liste rendue deux fois : tableau (bureau, `hidden md:block`) et cartes (téléphone,
+  // `md:hidden`) ; jsdom n'applique pas les media queries, chaque vue est visée par `within`.
+  it.each([
+    ['tableau', () => screen.getByRole('table')],
+    ['cartes', () => screen.getByRole('list', { name: 'Signalements' })],
+  ])('%s : restaurant, statut, contestation et bouton « Trancher » qui ouvre le signalement', (_view, container) => {
+    reportsHook.mockReturnValue(page([report({ status: 'contested', decided_at: null, contested_at: T0 })], 1));
+    render(<OntimePage />);
+    const view = within(container());
+    expect(view.getByRole('link', { name: 'Chez Paul' })).toHaveAttribute('href', `/restaurants/${RID}`);
+    expect(view.getByText(/^Contesté le/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Trancher' }));
+    expect(screen.getByRole('dialog', { name: 'Signalement OnTime' })).toBeInTheDocument();
   });
 
   it('?restaurant= invalide : ignoré', () => {

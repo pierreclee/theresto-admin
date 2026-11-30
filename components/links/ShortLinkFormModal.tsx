@@ -107,7 +107,7 @@ export function ShortLinkFormModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={pending ? undefined : onClose} />
-      <div role="dialog" aria-modal="true" aria-label={link ? 'Modifier le lien' : 'Nouveau lien'} className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label={link ? 'Modifier le lien' : 'Nouveau lien'} className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 sticky top-0 bg-white">
           <h3 className="text-sm font-semibold text-gray-900">{link ? `Modifier ${domain}/${link.slug}` : 'Nouveau lien'}</h3>
           <button onClick={onClose} disabled={pending} aria-label="Fermer" className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500 disabled:opacity-50">

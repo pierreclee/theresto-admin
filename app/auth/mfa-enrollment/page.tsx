@@ -79,7 +79,7 @@ export default function MFAEnrollmentPage() {
 
   if (loading || (!qrCodeUrl && !error)) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
+      <div className="flex items-center justify-center min-h-screen bg-gray-50 px-4 py-8">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
           <p className="mt-4 text-gray-700">Préparation de l&apos;enrôlement...</p>
@@ -89,8 +89,8 @@ export default function MFAEnrollmentPage() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50">
-      <div className="w-full max-w-md p-8 bg-white rounded-lg shadow-lg">
+    <div className="flex items-center justify-center min-h-screen bg-gray-50 px-4 py-8">
+      <div className="w-full max-w-md p-6 sm:p-8 bg-white rounded-lg shadow-lg">
         <h1 className="text-2xl font-bold text-center mb-2 text-gray-900">
           Configurer l&apos;authentification MFA
         </h1>
@@ -100,9 +100,9 @@ export default function MFAEnrollmentPage() {
 
         {qrCodeUrl && (
           <div className="text-center mb-8">
-            <div className="mb-4 bg-gray-100 p-4 rounded-lg inline-block">
+            <div className="mb-4 bg-gray-100 p-4 rounded-lg inline-block max-w-full">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrCodeUrl} alt="QR Code TOTP" className="w-64 h-64 mx-auto" />
+              <img src={qrCodeUrl} alt="QR Code TOTP" className="w-64 max-w-full h-auto aspect-square mx-auto" />
             </div>
             <p className="text-sm text-gray-600">
               Google Authenticator, Authy, Microsoft Authenticator...

@@ -36,7 +36,7 @@ function RestaurantsContent() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-gray-900">Restaurants</h2>
           <p className="text-sm text-gray-500 mt-0.5">
@@ -65,8 +65,8 @@ function RestaurantsContent() {
       {showAccompanied && <AccompaniedOnboardingModal onClose={() => setShowAccompanied(false)} />}
 
       <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-        <div className="flex gap-3 px-5 py-4 border-b border-gray-50">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap gap-3 px-4 md:px-5 py-4 border-b border-gray-50">
+          <div className="relative flex-1 min-w-[12rem]">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"

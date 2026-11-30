@@ -36,7 +36,7 @@ export function DisputesTable({ disputes, showRestaurant = true }: { disputes: D
   if (disputes.length === 0) return <p className="text-sm text-gray-500">Aucun litige.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className={`w-full text-sm ${showRestaurant ? 'min-w-[900px] lg:min-w-0' : 'min-w-[560px] lg:min-w-0'}`}>
         <thead>
           <tr className="text-left text-xs text-gray-400">
             <th className="font-medium py-2 pr-4">Ouvert le</th>

@@ -148,6 +148,7 @@ function ApprovalsContent() {
             restaurants={data?.restaurants ?? []}
             loading={isPending}
             onRowClick={handleViewDetails}
+            mobileCards
           />
         )}
       </div>

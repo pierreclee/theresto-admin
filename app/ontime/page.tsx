@@ -21,6 +21,26 @@ function contestCell(report: OntimeReport): string {
   return '—';
 }
 
+// Morceaux communs à la ligne du tableau (bureau) et à la carte (téléphone).
+function RestaurantLink({ report }: { report: OntimeReport }) {
+  return (
+    <NextLink href={`/restaurants/${report.restaurant_id}`} className="text-[#FF6B35] hover:underline break-words">
+      {report.restaurant_name || 'Restaurant sans nom'}
+    </NextLink>
+  );
+}
+
+function ReportButton({ report, onSelect }: { report: OntimeReport; onSelect: (report: OntimeReport) => void }) {
+  return (
+    <button
+      onClick={() => onSelect(report)}
+      className="flex-shrink-0 px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:text-[#FF6B35] hover:border-[#FF6B35]/30 hover:bg-orange-50"
+    >
+      {report.status === 'contested' ? 'Trancher' : 'Voir'}
+    </button>
+  );
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `?restaurant=<id>` (lien de la fiche d'un restaurant) : signalements de ce restaurant seul. */
@@ -98,7 +118,7 @@ function OntimeReportsList({ restaurantId }: { restaurantId: string | null }) {
           ))}
         </div>
 
-        <div className="p-5">
+        <div className="p-4 md:p-5">
           {error ? (
             <p role="alert" className="text-sm text-red-600 py-8 text-center flex items-center justify-center gap-2">
               <AlertTriangle size={15} />
@@ -109,48 +129,65 @@ function OntimeReportsList({ restaurantId }: { restaurantId: string | null }) {
           ) : data.reports.length === 0 ? (
             <p className="text-sm text-gray-500 py-8 text-center">Aucun signalement.</p>
           ) : (
-            <div className={`overflow-x-auto ${isFetching ? 'opacity-60' : ''}`}>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-gray-400">
-                    <th className="font-medium py-2 pr-4">Heure convenue</th>
-                    <th className="font-medium py-2 pr-4">Restaurant</th>
-                    <th className="font-medium py-2 pr-4">Retard déclaré</th>
-                    <th className="font-medium py-2 pr-4">Statut</th>
-                    <th className="font-medium py-2 pr-4">Contestation</th>
-                    <th className="font-medium py-2" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.reports.map((report) => (
-                    <tr key={report.id} className="border-t border-gray-50 align-top">
-                      <td className="py-2.5 pr-4 whitespace-nowrap">{formatInstant(report.slot_at)}</td>
-                      <td className="py-2.5 pr-4">
-                        <NextLink href={`/restaurants/${report.restaurant_id}`} className="text-[#FF6B35] hover:underline">
-                          {report.restaurant_name || 'Restaurant sans nom'}
-                        </NextLink>
-                      </td>
-                      <td className="py-2.5 pr-4">{delayCategoryLabel(report.delay_category)}</td>
-                      <td className="py-2.5 pr-4"><OntimeStatusPill status={report.status} /></td>
-                      <td className="py-2.5 pr-4 text-gray-600">{contestCell(report)}</td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          onClick={() => setSelected(report)}
-                          className="px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:text-[#FF6B35] hover:border-[#FF6B35]/30 hover:bg-orange-50"
-                        >
-                          {report.status === 'contested' ? 'Trancher' : 'Voir'}
-                        </button>
-                      </td>
+            <div className={isFetching ? 'opacity-60' : ''}>
+              {/* Téléphone : une carte par signalement, même bouton que la ligne. */}
+              <ul aria-label="Signalements" className="md:hidden space-y-3">
+                {data.reports.map((report) => (
+                  <li key={report.id} className="rounded-xl border border-gray-100 p-4 space-y-2 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <RestaurantLink report={report} />
+                        <p className="text-xs text-gray-500 mt-0.5">{formatInstant(report.slot_at)}</p>
+                      </div>
+                      <div className="flex-shrink-0">
+                        <OntimeStatusPill status={report.status} />
+                      </div>
+                    </div>
+                    <p className="text-gray-700">{delayCategoryLabel(report.delay_category)}</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs text-gray-600 min-w-0">{contestCell(report)}</p>
+                      <ReportButton report={report} onSelect={setSelected} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[720px] lg:min-w-0 text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-gray-400">
+                      <th className="font-medium py-2 pr-4">Heure convenue</th>
+                      <th className="font-medium py-2 pr-4">Restaurant</th>
+                      <th className="font-medium py-2 pr-4">Retard déclaré</th>
+                      <th className="font-medium py-2 pr-4">Statut</th>
+                      <th className="font-medium py-2 pr-4">Contestation</th>
+                      <th className="font-medium py-2" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.reports.map((report) => (
+                      <tr key={report.id} className="border-t border-gray-50 align-top">
+                        <td className="py-2.5 pr-4 whitespace-nowrap">{formatInstant(report.slot_at)}</td>
+                        <td className="py-2.5 pr-4">
+                          <RestaurantLink report={report} />
+                        </td>
+                        <td className="py-2.5 pr-4">{delayCategoryLabel(report.delay_category)}</td>
+                        <td className="py-2.5 pr-4"><OntimeStatusPill status={report.status} /></td>
+                        <td className="py-2.5 pr-4 text-gray-600">{contestCell(report)}</td>
+                        <td className="py-2.5 text-right">
+                          <ReportButton report={report} onSelect={setSelected} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
 
         {total > ONTIME_PAGE_SIZE && (
-          <div className="px-5 py-3 border-t border-gray-50 flex items-center justify-between text-xs text-gray-500">
+          <div className="px-5 py-3 border-t border-gray-50 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
             <span>
               {offset + 1}–{Math.min(offset + ONTIME_PAGE_SIZE, total)} sur {total}
             </span>
