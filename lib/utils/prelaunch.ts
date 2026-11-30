@@ -62,7 +62,7 @@ export function parseTesterDraft(
 }
 
 export const PLATFORM_LAUNCH_CONFLICT_MESSAGE =
-  'L’état de l’ouverture de l’App a changé entre-temps : fermez cette fenêtre, rechargez la page puis recommencez.';
+  'L’état a changé : fermez cette fenêtre puis recommencez.';
 
 /** Erreur de updateLaunch → message en français. */
 export function platformLaunchErrorMessage(code: string | undefined, serverMessage?: string): string {

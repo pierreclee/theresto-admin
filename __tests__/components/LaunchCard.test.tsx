@@ -106,12 +106,12 @@ describe('LaunchCard : ouverture de l App', () => {
     expect(launchMutate.mock.calls[0][0].input).toEqual({ launched: true, expectedLaunchUpdatedAt: null });
   });
 
-  it('409 : message « rechargez », fenêtre gardée ouverte', async () => {
+  it('409 : « L état a changé », fenêtre gardée ouverte', async () => {
     launchMutate.mockRejectedValue(new ActionError(PLATFORM_LAUNCH_CONFLICT_MESSAGE, 'conflict'));
     render(<LaunchCard />);
     fireEvent.click(screen.getByRole('button', { name: 'Fermer l’App client' }));
     await confirmClose();
-    expect(within(dialog()).getByRole('alert')).toHaveTextContent('rechargez');
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('L’état a changé : fermez cette fenêtre puis recommencez.');
   });
 
   it('503 journal : message affiché', async () => {
