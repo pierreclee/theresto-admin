@@ -5,7 +5,7 @@ export interface AuditLog {
   action: string;
   resourceType: string;
   resourceId?: string;
-  changes?: Record<string, any>;
+  changes?: Record<string, unknown>;
   timestamp: Date;
   success: boolean;
 }

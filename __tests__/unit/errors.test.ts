@@ -1,4 +1,4 @@
-import { parseSupabaseError, AdminError } from '@/lib/utils/errors';
+import { parseSupabaseError, errorMessage, AdminError } from '@/lib/utils/errors';
 
 // Classement des erreurs PostgreSQL / PostgREST depuis la migration vers Supabase
 // (84e347a) : les codes Firebase (« permission-denied », « invalid-argument »…) ne
@@ -25,3 +25,19 @@ describe('parseSupabaseError', () => {
   });
 });
 
+describe('errorMessage', () => {
+  it('returns the message of an Error', () => {
+    expect(errorMessage(new Error('Code invalide'), 'repli')).toBe('Code invalide');
+  });
+
+  it('returns the message of a plain object', () => {
+    expect(errorMessage({ message: 'Facteur inconnu' }, 'repli')).toBe('Facteur inconnu');
+  });
+
+  it('falls back when there is no usable message', () => {
+    expect(errorMessage(new Error(''), 'repli')).toBe('repli');
+    expect(errorMessage('texte', 'repli')).toBe('repli');
+    expect(errorMessage(null, 'repli')).toBe('repli');
+    expect(errorMessage({ message: 42 }, 'repli')).toBe('repli');
+  });
+});

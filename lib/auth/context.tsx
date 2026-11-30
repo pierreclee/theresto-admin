@@ -6,21 +6,18 @@ import { User } from '@supabase/supabase-js';
 import { AuthContextType } from './types';
 import { AdminUser } from '@/lib/types/admin';
 import { adminSessionExpiresAt } from '@/lib/utils/recentMfa';
+import { useIsClient } from '@/lib/hooks/useIsClient';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(false);
+  // Faux au rendu serveur et à l'hydratation, vrai ensuite (client seulement).
+  const mounted = useIsClient();
   const [user, setUser] = useState<User | null>(null);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [sessionValid, setSessionValid] = useState(false);
-
-  // Mark as mounted (client-side only)
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!mounted) return;

@@ -19,7 +19,7 @@ export class AdminError extends Error {
 
 export function parseSupabaseError(error: unknown): AdminError {
   if (error instanceof Error) {
-    const code = (error as any).code as string | undefined;
+    const code = (error as Error & { code?: unknown }).code;
     const message = error.message;
 
     // Map common PostgreSQL / Supabase PostgREST error codes
@@ -37,4 +37,10 @@ export function parseSupabaseError(error: unknown): AdminError {
   }
 
   return new AdminError('INTERNAL', 'Erreur inconnue');
+}
+
+/** Message d'une erreur levée (Error ou objet { message }), sinon le texte de repli. */
+export function errorMessage(error: unknown, fallback: string): string {
+  const message = (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' && message ? message : fallback;
 }
