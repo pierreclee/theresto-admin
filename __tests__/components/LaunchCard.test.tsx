@@ -127,6 +127,9 @@ describe('LaunchCard : ouverture de l App', () => {
     render(<LaunchCard />);
     expect(screen.getByTestId('launch-state')).toHaveTextContent('Indisponible');
     expect(screen.getByRole('button', { name: 'Fermer l’App client' })).toBeDisabled();
+    // Pas de section des testeurs : la fonction ne les gère pas.
+    expect(screen.queryByText('Testeurs')).toBeNull();
+    expect(screen.queryByLabelText('Adresse e-mail')).toBeNull();
   });
 });
 

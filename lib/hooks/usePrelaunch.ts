@@ -11,7 +11,12 @@ import { verifyTotpCode } from '@/lib/auth/verifyTotp';
 import { useToast } from '@/components/shared/Toaster';
 import { ActionError } from '@/lib/api/actionResult';
 import { isNetworkFailure, PLATFORM_STATUS_NETWORK_MESSAGE } from '@/lib/utils/platformStatus';
-import { platformLaunchErrorMessage, prelaunchTesterErrorMessage } from '@/lib/utils/prelaunch';
+import {
+  isUnknownAction,
+  OUTDATED_FUNCTION_MESSAGE,
+  platformLaunchErrorMessage,
+  prelaunchTesterErrorMessage,
+} from '@/lib/utils/prelaunch';
 import type { PlatformLaunchInput, PrelaunchTesterInput } from '@/lib/types/platformStatus';
 
 // Même clé que usePlatformStatus : la réponse de updateLaunch remplace l'état affiché.
@@ -67,6 +72,8 @@ export function usePrelaunchTesters(enabled: boolean) {
         throw new ActionError(
           result?.code === 'audit-log-failed'
             ? result.error
+            : isUnknownAction(result?.code, result?.ok === false ? result.error : undefined)
+              ? OUTDATED_FUNCTION_MESSAGE
             : result?.code === 'unauthenticated'
               ? 'Session expirée. Reconnectez-vous puis rechargez la page.'
               : 'Impossible de charger la liste des testeurs.',

@@ -136,3 +136,11 @@ describe('journal (Monitoring)', () => {
     expect(formatAuditDetails({ hasLabel: true })).toBe('Libellé saisi : oui');
   });
 });
+
+describe('Edge Function ancienne', () => {
+  it('« Action inconnue. » : message dédié', () => {
+    expect(prelaunchTesterErrorMessage('invalid-argument', 'Action inconnue.')).toContain('trop ancienne');
+    expect(platformLaunchErrorMessage('invalid-argument', 'Action inconnue.')).toContain('trop ancienne');
+    expect(prelaunchTesterErrorMessage('invalid-argument', 'email must be a valid address')).not.toContain('trop ancienne');
+  });
+});

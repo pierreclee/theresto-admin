@@ -104,4 +104,11 @@ describe('usePrelaunch', () => {
     expect(result.current.error?.message).toBe('Journal indisponible.');
     expect(list).toHaveBeenCalledTimes(1);
   });
+
+  it('liste : Edge Function ancienne (« Action inconnue. »)', async () => {
+    list.mockResolvedValue({ ok: false, code: 'invalid-argument', error: 'Action inconnue.' });
+    const { result } = renderHook(() => usePrelaunchTesters(true), { wrapper: wrap() });
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    expect(result.current.error?.message).toContain('trop ancienne');
+  });
 });

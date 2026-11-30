@@ -109,7 +109,7 @@ export function LaunchCard() {
         </div>
       )}
 
-      <PrelaunchTestersSection />
+      {current !== null && <PrelaunchTestersSection />}
 
       {target !== null && (
         <OntimeActionModal

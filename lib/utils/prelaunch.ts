@@ -66,6 +66,9 @@ export const PLATFORM_LAUNCH_CONFLICT_MESSAGE =
 
 /** Erreur de updateLaunch → message en français. */
 export function platformLaunchErrorMessage(code: string | undefined, serverMessage?: string): string {
+  if (isUnknownAction(code, serverMessage)) {
+    return 'L’Edge Function déployée est trop ancienne : elle ne gère pas encore la pré-ouverture.';
+  }
   if (isConflict(code)) return PLATFORM_LAUNCH_CONFLICT_MESSAGE;
   if (code === 'invalid-argument') {
     return 'Valeurs refusées par le serveur : rechargez la page. Si l’erreur persiste, l’Edge Function déployée est peut-être trop ancienne.';
@@ -74,13 +77,21 @@ export function platformLaunchErrorMessage(code: string | undefined, serverMessa
   return platformStatusErrorMessage(code, serverMessage);
 }
 
+export const OUTDATED_FUNCTION_MESSAGE =
+  'L’Edge Function déployée est trop ancienne : elle ne gère pas encore les testeurs de la pré-ouverture.';
+
+/** Réponse d'une Edge Function antérieure à la pré-ouverture (action non reconnue). */
+export const isUnknownAction = (code: string | undefined, serverMessage?: string) =>
+  code === 'invalid-argument' && serverMessage === 'Action inconnue.';
+
 /** Erreur des actions sur les testeurs → message en français. */
 export function prelaunchTesterErrorMessage(code: string | undefined, serverMessage?: string): string {
+  if (isUnknownAction(code, serverMessage)) return OUTDATED_FUNCTION_MESSAGE;
   switch (code) {
     case 'already-exists':
       return 'Cette adresse est déjà dans la liste des testeurs.';
     case 'not-found':
-      return 'Ce testeur n’est plus dans la liste : elle a été rechargée.';
+      return 'Ce testeur n’est plus dans la liste.';
     case 'invalid-argument':
       return 'Adresse ou libellé refusé par le serveur : vérifiez la saisie.';
     case 'audit-log-failed':
