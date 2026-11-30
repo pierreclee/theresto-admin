@@ -146,6 +146,55 @@ describe('NotificationsMenu', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('bureau : focus dans le panneau à l’ouverture, fermé quand le focus en sort', () => {
+    query.data = feed([item({})]);
+    render(<><NotificationsMenu /><button type="button">Ailleurs</button></>);
+    fireEvent.click(bell());
+    const panel = screen.getByRole('dialog');
+    expect(panel).toHaveFocus();
+    expect(panel).not.toHaveAttribute('aria-modal');
+    // Focus resté dans le panneau : ouvert.
+    const link = screen.getByRole('link');
+    act(() => { link.focus(); });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    act(() => { screen.getByRole('button', { name: 'Ailleurs' }).focus(); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('téléphone', () => {
+    const original = window.matchMedia;
+    beforeEach(() => {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
+    });
+
+    it('feuille modale : aria-modal, Tab gardé dans la feuille', () => {
+      query.data = feed([item({ refId: 'a' }), item({ refId: 'b', kind: 'kbis_to_verify', href: '/restaurants/b' })]);
+      render(<><NotificationsMenu /><button type="button">Ailleurs</button></>);
+      fireEvent.click(bell());
+      const panel = screen.getByRole('dialog');
+      expect(panel).toHaveAttribute('aria-modal', 'true');
+      expect(panel).toHaveFocus();
+      const close = within(panel).getByRole('button', { name: 'Fermer les notifications' });
+      const links = within(panel).getAllByRole('link');
+      const last = links[links.length - 1];
+      act(() => { last.focus(); });
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(close).toHaveFocus();
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+      expect(last).toHaveFocus();
+      // Focus parti ailleurs : la feuille reste ouverte (le piège le ramène au prochain Tab).
+      act(() => { screen.getByRole('button', { name: 'Ailleurs' }).focus(); });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+  });
+
   it('état vide : « Rien à traiter »', () => {
     query.data = feed([]);
     render(<NotificationsMenu />);

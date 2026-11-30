@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertOctagon, AlertTriangle, Bell, Info, RefreshCw, X } from 'lucide-react';
 import { useMarkNotificationsSeen, useNotifications } from '@/lib/hooks/useNotifications';
+import { useIsDesktop } from '@/components/SidebarDrawer';
 import { badgeText, bellLabel, notificationKey, notificationTitle, relativeTime } from '@/lib/utils/notifications';
 import type { NotificationFeed, NotificationItem } from '@/lib/types/notifications';
 
@@ -11,6 +12,8 @@ import type { NotificationFeed, NotificationItem } from '@/lib/types/notificatio
 // du dépôt theresto_app). Pastille = éléments arrivés après la dernière ouverture. À l'ouverture,
 // la liste affichée est figée (les points « nouveau » restent visibles) et le repère « vu
 // jusqu'à » est posé à son computedAt, jamais à l'heure locale.
+
+const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const SEVERITY_STYLES: Record<string, { icon: React.ElementType; className: string; label: string }> = {
   critical: { icon: AlertOctagon, className: 'bg-red-50 text-red-600', label: 'Critique' },
@@ -60,6 +63,10 @@ export function NotificationsMenu() {
   const [openedFeed, setOpenedFeed] = useState<NotificationFeed | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Téléphone : feuille plein écran modale (focus gardé dedans) ; bureau : panneau déroulant
+  // refermé dès que le focus en sort.
+  const isDesktop = useIsDesktop();
   const panelId = useId();
   const titleId = useId();
 
@@ -78,6 +85,11 @@ export function NotificationsMenu() {
     if (restoreFocus) buttonRef.current?.focus();
   };
 
+  // Focus dans le panneau à l'ouverture.
+  useEffect(() => {
+    if (open) panelRef.current?.focus();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -86,6 +98,27 @@ export function NotificationsMenu() {
         setOpen(false);
         setOpenedFeed(null);
         buttonRef.current?.focus();
+        return;
+      }
+      // Piège de focus de la feuille du téléphone : Tab boucle sur ses éléments.
+      if (e.key === 'Tab' && !isDesktop && panelRef.current) {
+        const panel = panelRef.current;
+        const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+        if (focusables.length === 0) {
+          e.preventDefault();
+          panel.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey && (active === first || active === panel || !panel.contains(active))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     const onPointer = (e: MouseEvent | TouchEvent) => {
@@ -102,7 +135,13 @@ export function NotificationsMenu() {
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('touchstart', onPointer);
     };
-  }, [open]);
+  }, [open, isDesktop]);
+
+  // Bureau : focus parti hors de la cloche et du panneau (Tab, autre champ) : panneau refermé.
+  const onBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    const next = e.relatedTarget as Node | null;
+    if (open && isDesktop && next && !containerRef.current?.contains(next)) close(false);
+  };
 
   const toggle = () => {
     if (open) close(false);
@@ -117,7 +156,7 @@ export function NotificationsMenu() {
   const label = bellLabel(data);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative" onBlur={onBlur}>
       <button
         ref={buttonRef}
         type="button"
@@ -146,10 +185,13 @@ export function NotificationsMenu() {
       {open && (
         <div
           id={panelId}
+          ref={panelRef}
           role="dialog"
           aria-labelledby={titleId}
+          aria-modal={isDesktop ? undefined : true}
+          tabIndex={-1}
           // Téléphone : feuille pleine largeur sous l'en-tête ; bureau : panneau déroulant.
-          className="fixed inset-x-0 top-14 bottom-0 z-40 flex flex-col bg-white border-t border-gray-100 md:absolute md:inset-auto md:right-0 md:top-10 md:w-96 md:max-h-[70vh] md:rounded-xl md:border md:border-gray-100 md:shadow-xl"
+          className="fixed inset-x-0 top-14 bottom-0 z-40 flex flex-col bg-white border-t border-gray-100 md:absolute md:inset-auto md:right-0 md:top-10 md:w-96 md:max-h-[70vh] md:rounded-xl md:border md:border-gray-100 md:shadow-xl focus:outline-none"
         >
           <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100">
             <h2 id={titleId} className="text-sm font-semibold text-gray-900">À traiter</h2>
