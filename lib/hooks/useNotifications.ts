@@ -17,11 +17,14 @@ export function useAdminBadgesEnabled(): boolean {
   return !pathname.startsWith('/auth/') && isAdmin && sessionValid;
 }
 
-/** Exception de l'action serveur elle-même (session expirée…) : message lisible, jamais le brut. */
+/**
+ * Exception de l'action serveur elle-même (réseau, déploiement, session expirée…) : message
+ * lisible, jamais le brut, classée « internal » (la cause n'est pas connue).
+ */
 function readFailure(error: unknown): never {
   if (error instanceof ActionError) throw error;
   console.error('[notifications] lecture impossible', error);
-  throw new ActionError('Notifications indisponibles.', 'unauthenticated');
+  throw new ActionError('Notifications indisponibles.', 'internal');
 }
 
 /**
@@ -34,6 +37,8 @@ export function useNotifications() {
     queryKey: NOTIFICATIONS_QUERY_KEY,
     queryFn: () => unwrapAction(getNotificationFeedAction()).catch(readFailure),
     enabled,
+    // Un seul nouvel essai : la liste est relue de toute façon 60 s plus tard.
+    retry: 1,
     refetchInterval: enabled ? NOTIFICATIONS_REFRESH_MS : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,

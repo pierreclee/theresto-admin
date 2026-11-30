@@ -24,7 +24,7 @@ import { NOTIFICATIONS_QUERY_KEY } from '@/lib/utils/notifications';
 const feed = { items: [], counts: {}, lastSeenAt: null, unseenCount: 0, computedAt: '2026-11-30T09:12:00+00:00' };
 
 function setup() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -62,6 +62,19 @@ describe('useNotifications', () => {
     await act(async () => {});
     expect(getFeed).not.toHaveBeenCalled();
     expect(result.current.q.fetchStatus).toBe('idle');
+  });
+
+  it('un seul nouvel essai ; exception de l action classée internal', async () => {
+    getFeed.mockRejectedValue(new Error('fetch failed'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useNotifications(), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(getFeed).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toMatchObject({ message: 'Notifications indisponibles.', code: 'internal' });
   });
 
   it('erreur de l action : erreur lisible', async () => {
