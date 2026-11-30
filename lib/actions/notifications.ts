@@ -22,7 +22,10 @@ const FEED_UNAVAILABLE = 'Notifications indisponibles.';
 function dbFailure(error: DbError, message: string): { ok: false; code: string; error: string } {
   // Code seulement : jamais le message brut de la base.
   console.error('[notifications] refus de la base :', error?.code ?? 'erreur');
-  return { ok: false, code: error?.code === '22023' ? 'invalid-argument' : (error?.code ?? 'internal'), error: message };
+  const code = error?.code === '22023' ? 'invalid-argument'
+    : error?.code === '42501' ? 'permission-denied'
+      : (error?.code ?? 'internal');
+  return { ok: false, code, error: message };
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
@@ -33,15 +36,19 @@ const num = (v: unknown): number => {
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
 
 function pickItem(raw: Json): NotificationItem {
+  const kind = str(raw.kind) ?? 'unknown';
+  const subkind = str(raw.subkind);
+  const refId = str(raw.ref_id);
   return {
-    kind: str(raw.kind) ?? 'unknown',
-    subkind: str(raw.subkind),
+    kind,
+    subkind,
     severity: str(raw.severity) ?? 'info',
     occurredAt: str(raw.occurred_at),
     dueAt: str(raw.due_at),
     restaurantId: str(raw.restaurant_id),
     restaurantName: str(raw.restaurant_name),
-    refId: str(raw.ref_id),
+    refId,
+    key: str(raw.key) ?? [kind, subkind ?? '', refId ?? ''].join(':'),
     count: Math.max(1, num(raw.count)),
     href: safeHref(raw.href),
     unseen: raw.unseen === true,
@@ -81,6 +88,7 @@ export async function getNotificationFeedAction(): Promise<ActionResult<Notifica
       unseenCount: num(json.unseen_count),
       computedAt,
       alertsComputedAt: str(json.alerts_computed_at),
+      alertsTruncated: json.alerts_truncated === true,
       degraded: Array.isArray(json.degraded) ? json.degraded.filter((k): k is string => typeof k === 'string') : [],
     },
   };

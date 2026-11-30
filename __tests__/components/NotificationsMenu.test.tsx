@@ -30,7 +30,7 @@ const COMPUTED_AT = '2026-11-30T09:12:00+00:00';
 function item(over: Partial<NotificationItem>): NotificationItem {
   return {
     kind: 'access_request', subkind: null, severity: 'info', occurredAt: new Date(Date.now() - 5 * 60_000).toISOString(),
-    dueAt: null, restaurantId: null, restaurantName: null, refId: null, count: 1, href: '/access-requests', unseen: false,
+    dueAt: null, restaurantId: null, restaurantName: null, refId: null, key: '', count: 1, href: '/access-requests', unseen: false,
     ...over,
   };
 }
@@ -43,6 +43,7 @@ function feed(items: NotificationItem[], over: Partial<NotificationFeed> = {}): 
     unseenCount: items.filter((i) => i.unseen).length,
     computedAt: COMPUTED_AT,
     alertsComputedAt: null,
+    alertsTruncated: false,
     degraded: [],
     ...over,
   };

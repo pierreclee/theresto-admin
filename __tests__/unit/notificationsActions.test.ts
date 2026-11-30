@@ -34,7 +34,7 @@ describe('getNotificationFeedAction', () => {
           {
             kind: 'booking_dispute', subkind: 'needs_response', severity: 'critical',
             occurred_at: '2026-11-28T10:00:00+00:00', due_at: '2026-12-01T09:00:00+00:00',
-            restaurant_id: 'r1', restaurant_name: 'Le Rouennais', ref_id: 'du_1', count: 1,
+            restaurant_id: 'r1', restaurant_name: 'Le Rouennais', ref_id: 'du_1', key: 'booking_dispute:needs_response:du_1', count: 1,
             href: '/disputes', unseen: true,
           },
           { kind: 'new_accounts', subkind: null, severity: 'info', occurred_at: T0, count: 5, href: '//evil.example', unseen: false },
@@ -44,6 +44,7 @@ describe('getNotificationFeedAction', () => {
         unseen_count: 1,
         computed_at: T0,
         alerts_computed_at: '2026-11-30T09:10:00+00:00',
+        alerts_truncated: true,
         degraded: ['restaurant_alert', 42],
       },
       error: null,
@@ -62,11 +63,15 @@ describe('getNotificationFeedAction', () => {
     expect(result.data.items[0]).toEqual({
       kind: 'booking_dispute', subkind: 'needs_response', severity: 'critical',
       occurredAt: '2026-11-28T10:00:00+00:00', dueAt: '2026-12-01T09:00:00+00:00',
-      restaurantId: 'r1', restaurantName: 'Le Rouennais', refId: 'du_1', count: 1, href: '/disputes', unseen: true,
+      restaurantId: 'r1', restaurantName: 'Le Rouennais', refId: 'du_1', key: 'booking_dispute:needs_response:du_1',
+      count: 1, href: '/disputes', unseen: true,
     });
     // Lien externe refusé : ramené au tableau de bord.
     expect(result.data.items[1].href).toBe('/');
     expect(result.data.items[1].count).toBe(5);
+    // Clé absente (ancienne réponse) : recalculée comme la base.
+    expect(result.data.items[1].key).toBe('new_accounts::');
+    expect(result.data.alertsTruncated).toBe(true);
     expect(logInsert).not.toHaveBeenCalled();
   });
 
@@ -74,6 +79,11 @@ describe('getNotificationFeedAction', () => {
     rpc.mockResolvedValue({ data: null, error: { code: '22023', message: 'admin inconnu 1234' } });
     const result = await getNotificationFeedAction();
     expect(result).toEqual({ ok: false, code: 'invalid-argument', error: 'Notifications indisponibles.' });
+  });
+
+  it('compte non admin (42501) : refus d authentification', async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'x' } });
+    expect(await getNotificationFeedAction()).toMatchObject({ ok: false, code: 'permission-denied' });
   });
 
   it('réponse sans computed_at : refusée', async () => {
@@ -110,7 +120,7 @@ describe('markNotificationsSeenAction', () => {
   it('erreur de la base : résultat ok:false', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'denied' } });
     const result = await markNotificationsSeenAction(T0);
-    expect(result).toEqual({ ok: false, code: '42501', error: 'Impossible de marquer les notifications comme vues.' });
+    expect(result).toEqual({ ok: false, code: 'permission-denied', error: 'Impossible de marquer les notifications comme vues.' });
   });
 
   it('sans session admin : aucune écriture', async () => {

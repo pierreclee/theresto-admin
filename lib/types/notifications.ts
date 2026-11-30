@@ -28,6 +28,8 @@ export interface NotificationItem {
   /** Nom commercial ; null pour un restaurant anonymisé ou un agrégat. */
   restaurantName: string | null;
   refId: string | null;
+  /** Clé « kind:subkind:ref_id » posée par la base (repère des éléments vus). */
+  key: string;
   count: number;
   /** Chemin interne de l'admin (toujours « /… », jamais « //… »). */
   href: string;
@@ -53,6 +55,8 @@ export interface NotificationFeed {
   computedAt: string;
   /** Heure de calcul des alertes des restaurants (null si inconnue). */
   alertsComputedAt: string | null;
+  /** Plus de 1000 alertes : la liste des alertes est tronquée. */
+  alertsTruncated: boolean;
   /** Sortes dont la source est en erreur côté base : la liste peut être incomplète. */
   degraded: string[];
 }

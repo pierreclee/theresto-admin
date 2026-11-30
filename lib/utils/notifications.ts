@@ -58,8 +58,8 @@ export function notificationTitle(
 }
 
 /** Clé d'affichage stable d'un élément (sorte, sous-sorte, source). */
-export function notificationKey(item: Pick<NotificationItem, 'kind' | 'subkind' | 'refId'>): string {
-  return [item.kind, item.subkind ?? '', item.refId ?? ''].join(':');
+export function notificationKey(item: Pick<NotificationItem, 'kind' | 'subkind' | 'refId'> & { key?: string }): string {
+  return item.key || [item.kind, item.subkind ?? '', item.refId ?? ''].join(':');
 }
 
 /** Texte de la pastille : rien à zéro, « 9+ » au-delà de 9. */
