@@ -201,6 +201,12 @@ export interface UserCrmChatMessage {
   attachmentType: string | null;
 }
 
+/** truncated : limite de 500 atteinte, seuls les derniers messages sont renvoyés. */
+export interface UserCrmConversation {
+  messages: UserCrmChatMessage[];
+  truncated: boolean;
+}
+
 export interface UserCrmFavorite {
   restaurantId: string;
   restaurantName: string;

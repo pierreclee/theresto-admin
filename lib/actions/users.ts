@@ -1,7 +1,7 @@
 'use server';
 
 import type {
-  AppUser, ModerationAction, UserBookingDetail, UserCrmChatMessage, UserCrmProfile, UserCrmStats,
+  AppUser, ModerationAction, UserBookingDetail, UserCrmConversation, UserCrmProfile, UserCrmStats,
   UserPrivatizationDetail,
 } from '@/lib/types/user';
 import {
@@ -329,6 +329,7 @@ export async function getUserPrivatizationDetailAction(
   }) };
 }
 
+// Même valeur que le texte « Seuls les 500 derniers messages sont affichés » de la fiche.
 const CHAT_MESSAGES_LIMIT = 500;
 
 /**
@@ -339,24 +340,26 @@ const CHAT_MESSAGES_LIMIT = 500;
 export async function getPrivatizationConversationAction(
   userId: string,
   privatizationId: string,
-): Promise<{ ok: true; data: UserCrmChatMessage[] } | DetailRefusal> {
+): Promise<{ ok: true; data: UserCrmConversation } | DetailRefusal> {
   const admin = await requireAdmin();
   const adminDb = await getAdminClient();
   const owned = await ownedPrivatization(adminDb, userId, privatizationId, 'id, organizer_user_id, chat_id');
   if (owned.error) return { ok: false, error: 'Privatisation illisible' };
   if (!owned.row) return { ok: false, error: 'Privatisation introuvable pour ce compte' };
   const chatIds = await privatizationChatIds(adminDb, privatizationId, owned.row.chat_id);
-  if (chatIds.length === 0) return { ok: true, data: [] };
+  if (chatIds.length === 0) return { ok: true, data: { messages: [], truncated: false } };
 
   const { data, error } = await adminDb
     .from('messages')
     .select('id, chat_id, sender_id, content, created_at, attachment_url, attachment_name, attachment_type, deleted_for_all')
     .in('chat_id', chatIds)
     .eq('deleted_for_all', false)
-    .order('created_at', { ascending: true })
+    // Les 500 derniers (les plus récents), remis ensuite dans l'ordre chronologique.
+    .order('created_at', { ascending: false })
     .limit(CHAT_MESSAGES_LIMIT);
-  if (error) return { ok: false, error: 'Conversation illisible' };
-  const rows = (Array.isArray(data) ? (data as Row[]) : []).filter((m) => m.deleted_for_all !== true);
+  if (error || !Array.isArray(data)) return { ok: false, error: 'Conversation illisible' };
+  const truncated = data.length >= CHAT_MESSAGES_LIMIT;
+  const rows = (data as Row[]).filter((m) => m.deleted_for_all !== true).reverse();
 
   if (!(await logAdminAction(admin, {
     action: 'view_privatization_chat', targetType: 'privatization', targetId: privatizationId,
@@ -364,7 +367,7 @@ export async function getPrivatizationConversationAction(
   }))) {
     return adminLogRefusal();
   }
-  return { ok: true, data: rows.map((m) => toChatMessage(m, userId)) };
+  return { ok: true, data: { messages: rows.map((m) => toChatMessage(m, userId)), truncated } };
 }
 
 /**

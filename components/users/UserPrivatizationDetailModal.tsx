@@ -74,10 +74,14 @@ function Conversation({ userId, privatizationId, onOpenFile }: {
       </div>
     );
   }
-  if (data.length === 0) return <p className="text-xs text-gray-400">Aucun message.</p>;
+  if (data.messages.length === 0) return <p className="text-xs text-gray-400">Aucun message.</p>;
   return (
+    <>
+    {data.truncated && (
+      <p className="text-xs text-orange-600">Seuls les 500 derniers messages sont affichés.</p>
+    )}
     <ul className="space-y-2">
-      {data.map((m) => (
+      {data.messages.map((m) => (
         <li key={m.id} className={`flex ${m.sender === 'client' ? 'justify-start' : 'justify-end'}`}>
           <div className={`max-w-[85%] rounded-xl px-3 py-2 ${m.sender === 'client' ? 'bg-gray-100' : 'bg-orange-50'}`}>
             <p className="text-[11px] font-semibold text-gray-500">
@@ -98,6 +102,7 @@ function Conversation({ userId, privatizationId, onOpenFile }: {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 

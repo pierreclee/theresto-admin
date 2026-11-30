@@ -125,9 +125,10 @@ describe('UserDetailModal', () => {
       balanceDueDate: null, cancelledAt: null, cancelledBy: null, createdAt: null, hasChat: true,
       quoteVersions: [], payments: [], refunds: [],
     });
-    api.getPrivatizationConversation.mockResolvedValue([
-      { id: 'm1', sender: 'client', content: 'Bonjour', createdAt: null, attachmentUrl: null, attachmentName: null, attachmentType: null },
-    ]);
+    api.getPrivatizationConversation.mockResolvedValue({
+      messages: [{ id: 'm1', sender: 'client', content: 'Bonjour', createdAt: null, attachmentUrl: null, attachmentName: null, attachmentType: null }],
+      truncated: true,
+    });
     api.getChatFileUrl.mockResolvedValue('https://signed');
     const tab = { opener: {}, location: { href: '' }, close: jest.fn() };
     jest.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
@@ -141,6 +142,7 @@ describe('UserDetailModal', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Afficher la conversation' }));
     expect(await within(dialog).findByText('Bonjour')).toBeInTheDocument();
     expect(api.getPrivatizationConversation).toHaveBeenCalledWith('u1', 'p1');
+    expect(within(dialog).getByText('Seuls les 500 derniers messages sont affichés.')).toBeInTheDocument();
 
     // PDF : lien signé demandé au clic, jamais l'URL enregistrée ouverte telle quelle.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Devis (PDF)' }));

@@ -242,22 +242,36 @@ describe('privatisations', () => {
   });
 
   it('conversation : messages effacés pour tous exclus, expéditeur client ou restaurant, journal sans contenu', async () => {
+    // Renvoyés du plus récent au plus ancien par la base, remis dans l'ordre chronologique.
     tables.messages = {
       data: [
-        { id: 'm1', sender_id: 'u1', content: 'Bonjour', created_at: '2026-11-01T10:00:00Z', deleted_for_all: false },
-        { id: 'm2', sender_id: 'staff-9', content: 'Voici le devis', attachment_url: fileUrl(`chat_attachments/${CHAT}/a/devis.pdf`), deleted_for_all: false },
         { id: 'm3', sender_id: 'u1', content: '', deleted_for_all: true },
+        { id: 'm2', sender_id: 'staff-9', content: 'Voici le devis', attachment_url: fileUrl(`chat_attachments/${CHAT}/a/devis.pdf`), deleted_for_all: false },
+        { id: 'm1', sender_id: 'u1', content: 'Bonjour', created_at: '2026-11-01T10:00:00Z', deleted_for_all: false },
       ],
       error: null,
     };
     const r = await getPrivatizationConversationAction('u1', 'p1');
-    expect(r.ok && r.data.map((m) => [m.id, m.sender])).toEqual([['m1', 'client'], ['m2', 'restaurant']]);
+    expect(r.ok && r.data.messages.map((m) => [m.id, m.sender])).toEqual([['m1', 'client'], ['m2', 'restaurant']]);
+    expect(r.ok && r.data.truncated).toBe(false);
     const q = queries.find((x) => x.table === 'messages')!;
+    expect(q.calls).toContainEqual(['order', 'created_at', { ascending: false }]);
+    expect(q.calls).toContainEqual(['limit', 500]);
     expect(q.calls).toContainEqual(['eq', 'deleted_for_all', false]);
     expect(q.calls).toContainEqual(['in', 'chat_id', [CHAT]]);
     const [log] = insert.mock.calls.map(([x]) => x);
     expect(log).toMatchObject({ action: 'view_privatization_chat', target_type: 'privatization', target_id: 'p1' });
     expect(JSON.stringify(log)).not.toMatch(/Bonjour|devis/);
+  });
+
+  it('500 messages : limite signalée (truncated)', async () => {
+    tables.messages = {
+      data: Array.from({ length: 500 }, (_, i) => ({ id: `m${i}`, sender_id: 'u1', content: 'x', deleted_for_all: false })),
+      error: null,
+    };
+    const r = await getPrivatizationConversationAction('u1', 'p1');
+    expect(r.ok && r.data.truncated).toBe(true);
+    expect(r.ok && r.data.messages[0].id).toBe('m499');
   });
 
   it('journal de la conversation en échec : aucun message renvoyé', async () => {
