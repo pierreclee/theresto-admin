@@ -22,6 +22,38 @@ export interface PlatformStatus {
   dishDiscoveryEnabled?: boolean;
   /** Version des fonctionnalités (null : jamais modifiées), distincte de updatedAt (maintenance). */
   featuresUpdatedAt?: string | null;
+  /**
+   * Pré-ouverture (updateLaunch) : faux, l'App client est fermée (écran « Bientôt disponible »)
+   * sauf pour les admins et les testeurs. Absent d'une Edge Function antérieure : à lire par
+   * launchSwitch().
+   */
+  clientAppLaunched?: boolean;
+  /** Dernière ouverture au public, posée par la base (null : jamais ouverte par l'admin). */
+  clientAppLaunchedAt?: string | null;
+  /** Version de la pré-ouverture (null : jamais modifiée), distincte des autres jetons. */
+  launchUpdatedAt?: string | null;
+}
+
+/** Corps de updateLaunch : deux champs obligatoires. */
+export interface PlatformLaunchInput {
+  launched: boolean;
+  /** launchUpdatedAt lu (null si jamais modifiée). */
+  expectedLaunchUpdatedAt: string | null;
+}
+
+/** Testeur de la pré-ouverture (listPrelaunchTesters). */
+export interface PrelaunchTester {
+  id: string;
+  /** Adresse normalisée (minuscules, sans espaces). */
+  email: string;
+  label: string | null;
+  createdAt: string;
+}
+
+/** Corps de addPrelaunchTester. */
+export interface PrelaunchTesterInput {
+  email: string;
+  label: string | null;
 }
 
 /** Corps de updateFeatures : deux champs obligatoires. */
