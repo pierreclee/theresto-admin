@@ -1,0 +1,54 @@
+// Cloche « à traiter » : réponse de la RPC admin_notification_feed.
+// Contrat : docs/features/admin-notifications.md du dépôt theresto_app
+// (migration 20261213100000_admin_notification_feed.sql).
+
+export type NotificationSeverity = 'critical' | 'warning' | 'info';
+
+export type NotificationKind =
+  | 'restaurant_approval'
+  | 'kbis_to_verify'
+  | 'access_request'
+  | 'booking_dispute'
+  | 'platform_dispute'
+  | 'privatization_incident'
+  | 'incident_commission_refund'
+  | 'ontime_contested'
+  | 'restaurant_alert'
+  | 'erasure_blocked'
+  | 'new_accounts';
+
+export interface NotificationItem {
+  /** Sorte ; une sorte inconnue (ajoutée plus tard côté base) reste affichée sous un titre générique. */
+  kind: NotificationKind | (string & {});
+  subkind: string | null;
+  severity: NotificationSeverity | (string & {});
+  occurredAt: string | null;
+  dueAt: string | null;
+  restaurantId: string | null;
+  /** Nom commercial ; null pour un restaurant anonymisé ou un agrégat. */
+  restaurantName: string | null;
+  refId: string | null;
+  count: number;
+  /** Chemin interne de l'admin (toujours « /… », jamais « //… »). */
+  href: string;
+  unseen: boolean;
+}
+
+export interface NotificationCounts {
+  items: number;
+  critical: number;
+  warning: number;
+  info: number;
+  unseen: number;
+  byKind: Record<string, number>;
+}
+
+export interface NotificationFeed {
+  items: NotificationItem[];
+  counts: NotificationCounts;
+  lastSeenAt: string | null;
+  /** Chiffre de la pastille (sur tous les éléments, même au-delà de la limite). */
+  unseenCount: number;
+  /** Heure de calcul côté base : c'est elle qui devient le repère « vu jusqu'à ». */
+  computedAt: string;
+}

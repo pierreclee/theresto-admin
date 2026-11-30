@@ -1,0 +1,99 @@
+// Libellés et règles d'affichage de la cloche (sans dépendance serveur).
+import { alertKindLabel } from '@/lib/utils/restaurantAlerts';
+import type { NotificationFeed, NotificationItem } from '@/lib/types/notifications';
+
+export const NOTIFICATIONS_QUERY_KEY = ['notifications', 'feed'] as const;
+export const NOTIFICATIONS_REFRESH_MS = 60_000;
+export const NOTIFICATIONS_LIMIT = 50;
+
+const PLATFORM_DISPUTE_SOURCES: Record<string, string> = {
+  invoice: 'facture',
+  dine_in: 'sur place',
+  booking_unmatched: 'réservation introuvable',
+  other: 'autre',
+};
+
+const plural = (n: number, one: string, many: string) => (n > 1 ? many : one);
+
+function formatDueDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('fr-FR', {
+    day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris',
+  });
+}
+
+/** Titre d'un élément, en français ; une sorte inconnue ne fait jamais planter la cloche. */
+export function notificationTitle(
+  item: Pick<NotificationItem, 'kind' | 'subkind' | 'severity' | 'count' | 'dueAt'>,
+): string {
+  const n = Math.max(1, item.count);
+  switch (item.kind) {
+    case 'restaurant_approval':
+      return item.subkind === 'pending_admin_review' ? 'Restaurant à revoir avant validation' : 'Restaurant à valider';
+    case 'kbis_to_verify':
+      return 'Kbis déposé à vérifier';
+    case 'access_request':
+      return 'Demande d’espace restaurant';
+    case 'booking_dispute':
+      return item.dueAt ? `Litige à répondre avant le ${formatDueDate(item.dueAt)}` : 'Litige à répondre';
+    case 'platform_dispute': {
+      const source = item.subkind ? PLATFORM_DISPUTE_SOURCES[item.subkind] : undefined;
+      const base = item.severity === 'info' ? 'Litige hors réservation en examen' : 'Litige hors réservation à répondre';
+      return source ? `${base} (${source})` : base;
+    }
+    case 'privatization_incident':
+      return 'Incident de paiement de privatisation';
+    case 'incident_commission_refund':
+      return 'Commission d’incident à rendre au restaurant';
+    case 'ontime_contested':
+      return `${n} ${plural(n, 'contestation OnTime à trancher', 'contestations OnTime à trancher')}`;
+    case 'restaurant_alert':
+      return item.subkind ? alertKindLabel(item.subkind) : 'Alerte d’un restaurant';
+    case 'erasure_blocked':
+      return `${n} ${plural(n, 'effacement RGPD bloqué', 'effacements RGPD bloqués')}`;
+    case 'new_accounts':
+      return `${n} ${plural(n, 'nouveau compte', 'nouveaux comptes')}`;
+    default:
+      return 'Élément à traiter';
+  }
+}
+
+/** Clé d'affichage stable d'un élément (sorte, sous-sorte, source). */
+export function notificationKey(item: Pick<NotificationItem, 'kind' | 'subkind' | 'refId'>): string {
+  return [item.kind, item.subkind ?? '', item.refId ?? ''].join(':');
+}
+
+/** Texte de la pastille : rien à zéro, « 9+ » au-delà de 9. */
+export function badgeText(count: number): string | null {
+  if (!(count > 0)) return null;
+  return count > 9 ? '9+' : String(count);
+}
+
+/** Libellé accessible de la cloche. */
+export function bellLabel(feed: Pick<NotificationFeed, 'unseenCount'> | undefined): string {
+  const n = feed?.unseenCount ?? 0;
+  if (n <= 0) return 'Notifications';
+  return `Notifications (${n} ${plural(n, 'nouvelle', 'nouvelles')})`;
+}
+
+const RELATIVE = new Intl.RelativeTimeFormat('fr-FR', { numeric: 'auto' });
+
+/** Date relative (« il y a 5 minutes », « hier ») ; null sans date. */
+export function relativeTime(iso: string | null, now: number = Date.now()): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  const seconds = Math.round((t - now) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 60) return 'à l’instant';
+  if (abs < 3600) return RELATIVE.format(Math.round(seconds / 60), 'minute');
+  if (abs < 86400) return RELATIVE.format(Math.round(seconds / 3600), 'hour');
+  if (abs < 30 * 86400) return RELATIVE.format(Math.round(seconds / 86400), 'day');
+  return new Date(t).toLocaleDateString('fr-FR', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Paris',
+  });
+}
+
+/** Chemin interne sûr : « /… » sans « // » ni « /\ » ; sinon le tableau de bord. */
+export function safeHref(href: unknown): string {
+  return typeof href === 'string' && /^\/(?![/\\])/.test(href) ? href : '/';
+}
