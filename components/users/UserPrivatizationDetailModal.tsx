@@ -10,7 +10,8 @@ import { actionErrorMessage } from '@/lib/api/actionResult';
 import {
   CANCELLED_BY_LABELS, PAYMENT_STATUS_LABELS, PRIVATIZATION_PAYMENT_KIND_LABELS,
   PRIVATIZATION_PAYMENT_METHOD_LABELS, PRIVATIZATION_REFUND_REASON_LABELS, PRIVATIZATION_STATUS_LABELS,
-  QUOTE_VERSION_STATUS_LABELS, label, privatizationStatusVariant,
+  QUOTE_VERSION_STATUS_LABELS, REFUND_STATUS_LABELS, cancelledByCaption, label, occasionLabel,
+  privatizationStatusVariant,
 } from '@/lib/utils/userCrm';
 import { formatDateTime, formatDay, formatEuro, plural } from './crmFormat';
 import { Fields, Section } from './UserBookingDetailModal';
@@ -141,7 +142,7 @@ export function UserPrivatizationDetailModal({ userId, privatizationId, onClose 
 
           <Section title="Événement">
             <Fields items={[
-              ['Occasion', p.occasionType],
+              ['Occasion', occasionLabel(p.occasionType)],
               ['Invités', String(p.guestCount)],
               ['Établissement entier', p.isFullVenue ? 'Oui' : null],
               ['Demande particulière', p.specialRequests],
@@ -248,7 +249,7 @@ export function UserPrivatizationDetailModal({ userId, privatizationId, onClose 
                   <li key={r.id} className="flex items-start justify-between gap-3 px-3 py-2">
                     <div className="min-w-0">
                       <p className="text-sm text-gray-800">{label(PRIVATIZATION_REFUND_REASON_LABELS, r.reason)}</p>
-                      <p className="text-xs text-gray-400">{label(PAYMENT_STATUS_LABELS, r.status)} · {formatDateTime(r.createdAt)}</p>
+                      <p className="text-xs text-gray-400">{label(REFUND_STATUS_LABELS, r.status)} · {formatDateTime(r.createdAt)}</p>
                     </div>
                     <p className="text-sm text-gray-700 flex-shrink-0">{formatEuro(r.amount)}</p>
                   </li>
@@ -260,7 +261,7 @@ export function UserPrivatizationDetailModal({ userId, privatizationId, onClose 
           {(p.cancelledAt || p.cancelledBy) && (
             <Section title="Annulation">
               <Fields items={[
-                ['Annulée par', p.cancelledBy ? label(CANCELLED_BY_LABELS, p.cancelledBy) : null],
+                [cancelledByCaption(p.status), p.cancelledBy ? label(CANCELLED_BY_LABELS, p.cancelledBy) : null],
                 ['Le', p.cancelledAt ? formatDateTime(p.cancelledAt) : null],
               ]} />
             </Section>

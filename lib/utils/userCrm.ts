@@ -448,7 +448,57 @@ export const CANCELLED_BY_LABELS: Record<string, string> = {
   system: 'TheResto (automatique)',
 };
 
+/** Intitulé de l'auteur de la fin selon le statut (cancelled_by sert aussi aux refus et no-show). */
+export function cancelledByCaption(status: string): string {
+  switch (status) {
+    case 'cancelled': return 'Annulée par';
+    case 'refused': return 'Refusée par';
+    case 'noShow': return 'No-show déclaré par';
+    default: return 'Clôturée par';
+  }
+}
+
+export const REFUND_STATUS_LABELS: Record<string, string> = {
+  pending: 'En cours',
+  requires_action: 'Coordonnées bancaires demandées au client',
+  succeeded: 'Effectué',
+  failed: 'Échoué',
+  canceled: 'Annulé',
+};
+
+export const BOOKING_PAYMENT_METHOD_LABELS: Record<string, string> = {
+  stripe: 'Paiement en ligne',
+  card: 'Carte bancaire',
+  stripeCard: 'Carte en ligne',
+  cashCounter: 'Espèces au comptoir',
+  cardCounter: 'Carte au comptoir',
+  stripeDeposit: 'Empreinte bancaire',
+  onSite: 'Sur place',
+  on_site: 'Sur place',
+};
+
+const OCCASION_LABELS: Record<string, string> = {
+  none: '',
+  birthday: 'Anniversaire',
+  anniversary: 'Célébration',
+  businessmeeting: 'Repas d’affaires',
+  romantic: 'Soirée romantique',
+  other: 'Autre',
+};
+
+/** Occasion enregistrée par l'app (nom d'énumération), sinon le texte tel quel ; vide : null. */
+export function occasionLabel(v: string | null | undefined): string | null {
+  const value = (v ?? '').trim();
+  if (!value) return null;
+  const known = OCCASION_LABELS[value.replace(/_/g, '').toLowerCase()];
+  if (known !== undefined) return known || null;
+  return value;
+}
+
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  requires_action: 'Action requise du client',
+  requires_payment_method: 'Moyen de paiement à fournir',
+  requires_capture: 'Autorisé',
   pending: 'En attente',
   authorized: 'Autorisé',
   paid: 'Payé',

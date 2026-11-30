@@ -7,7 +7,8 @@ import { useUserBookingDetail } from '@/lib/hooks/useUsers';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import {
   AUTO_CLOSE_LABELS, BOOKING_SOURCE_LABELS, CANCELLED_BY_LABELS, DEPOSIT_STATUS_LABELS, GUEST_STATUS_LABELS,
-  PAYMENT_STATUS_LABELS, RESERVATION_TYPE_LABELS, bookingStatusLabel, bookingStatusVariant, label,
+  BOOKING_PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, REFUND_STATUS_LABELS, RESERVATION_TYPE_LABELS,
+  bookingStatusLabel, bookingStatusVariant, cancelledByCaption, label, occasionLabel,
 } from '@/lib/utils/userCrm';
 import { formatDateTime, formatDay, formatEuro, plural } from './crmFormat';
 
@@ -80,7 +81,7 @@ export function UserBookingDetailModal({ userId, bookingId, onClose }: Props) {
               ['Durée prévue', b.durationMinutes ? `${b.durationMinutes} min` : null],
               ['Table', b.tableLabel ?? (b.assignedTableCount > 0 ? plural(b.assignedTableCount, 'table attribuée', 'tables attribuées') : null)],
               ['Préférence de table', b.tablePreferences],
-              ['Occasion', b.specialOccasion],
+              ['Occasion', occasionLabel(b.specialOccasion)],
               ['Demande particulière', b.specialRequests],
               ['Arrivée réelle', b.actualArrivalTime ? formatDateTime(b.actualArrivalTime) : null],
               ['Addition partagée', b.isSplitBill ? 'Oui' : null],
@@ -91,7 +92,7 @@ export function UserBookingDetailModal({ userId, bookingId, onClose }: Props) {
           {(b.cancelledBy || b.cancellationReason || b.refusalReason || b.autoCloseReason) && (
             <Section title="Fin de la réservation">
               <Fields items={[
-                ['Annulée par', b.cancelledBy ? label(CANCELLED_BY_LABELS, b.cancelledBy) : null],
+                [cancelledByCaption(b.status), b.cancelledBy ? label(CANCELLED_BY_LABELS, b.cancelledBy) : null],
                 ['Motif d’annulation', b.cancellationReason],
                 ['Motif de refus', b.refusalReason],
                 ['Clôture automatique', b.autoCloseReason ? label(AUTO_CLOSE_LABELS, b.autoCloseReason) : null],
@@ -153,10 +154,10 @@ export function UserBookingDetailModal({ userId, bookingId, onClose }: Props) {
               ['Déjà payé avant modification', b.previouslyPaidAmount ? formatEuro(b.previouslyPaidAmount) : null],
               ['Frais de service', b.serviceFeeAmount ? formatEuro(b.serviceFeeAmount) : null],
               ['Statut', b.paymentStatus ? label(PAYMENT_STATUS_LABELS, b.paymentStatus) : null],
-              ['Méthode', b.paymentMethod],
+              ['Méthode', b.paymentMethod ? label(BOOKING_PAYMENT_METHOD_LABELS, b.paymentMethod) : null],
               ['Payé le', b.paidAt ? formatDateTime(b.paidAt) : null],
               ['Remboursé', b.refundAmount ? formatEuro(b.refundAmount) : null],
-              ['Statut du remboursement', b.refundStatus],
+              ['Statut du remboursement', b.refundStatus ? label(REFUND_STATUS_LABELS, b.refundStatus) : null],
             ]} />
           </Section>
 

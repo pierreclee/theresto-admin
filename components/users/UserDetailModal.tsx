@@ -19,13 +19,18 @@ import { formatDay, formatEuro, plural } from './crmFormat';
 import { UserBookingDetailModal } from './UserBookingDetailModal';
 import { UserPrivatizationDetailModal } from './UserPrivatizationDetailModal';
 
+const ARRIVAL_RATE_HELP =
+  'Taux d’arrivée : réservations honorées (réputées honorées comprises) / (honorées + no-show).';
+const SPENT_HELP =
+  'Dépensé : réservations payées en ligne par le titulaire, remboursements déduits, hors privatisations et parts d’invité.';
+
 function countText(n: number | null): string {
   return n === null ? '—' : String(n);
 }
 
-function StatTile({ label: text, value }: { label: string; value: string }) {
+function StatTile({ label: text, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="bg-gray-50 rounded-xl border border-gray-100 p-3 text-center min-w-0">
+    <div className="bg-gray-50 rounded-xl border border-gray-100 p-3 text-center min-w-0" title={hint}>
       <p className="text-base sm:text-lg font-bold text-gray-900 truncate">{value}</p>
       <p className="text-xs text-gray-400">{text}</p>
     </div>
@@ -192,13 +197,17 @@ export function UserDetailModal({ user, onClose }: Props) {
                   <StatTile
                     label="Taux d’arrivée"
                     value={profile.stats.arrivalRate === null ? '—' : `${profile.stats.arrivalRate} %`}
+                    hint={ARRIVAL_RATE_HELP}
                   />
-                  <StatTile label="Dépensé" value={formatEuro(profile.stats.totalSpent)} />
+                  <StatTile label="Dépensé" value={formatEuro(profile.stats.totalSpent)} hint={SPENT_HELP} />
                 </div>
                 <p className="text-xs text-gray-500 px-1">
                   {countText(profile.stats.completedBookings)} honorée(s) · {countText(profile.stats.noShowBookings)} no-show
                   {' · '}{countText(profile.stats.cancelledBookings)} annulée(s) · {countText(profile.stats.refusedBookings)} refusée(s)
                   {' · '}{countText(profile.stats.upcomingBookings)} à venir
+                </p>
+                <p className="text-[11px] text-gray-400 px-1">
+                  {ARRIVAL_RATE_HELP} {SPENT_HELP}
                 </p>
 
                 {/* Recent bookings */}
@@ -295,9 +304,9 @@ export function UserDetailModal({ user, onClose }: Props) {
                         <div key={r.id} className="px-3 py-2 bg-gray-50 rounded-lg border border-gray-100 space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-sm text-gray-700 truncate min-w-0">{r.restaurantName || 'Restaurant inconnu'}</p>
-                            <span className="text-xs text-yellow-600 flex-shrink-0" aria-label={`Note ${r.rating} sur 5`}>
-                              {'★'.repeat(Math.max(0, Math.min(5, r.rating)))}
-                              <span className="text-gray-300">{'★'.repeat(Math.max(0, 5 - Math.min(5, r.rating)))}</span>
+                            <span role="img" className="text-xs text-yellow-600 flex-shrink-0" aria-label={`Note ${r.rating} sur 5`}>
+                              <span aria-hidden="true">{'★'.repeat(Math.max(0, Math.min(5, r.rating)))}</span>
+                              <span aria-hidden="true" className="text-gray-300">{'★'.repeat(Math.max(0, 5 - Math.min(5, r.rating)))}</span>
                             </span>
                           </div>
                           <p className="text-xs text-gray-400">

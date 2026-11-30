@@ -72,6 +72,9 @@ describe('UserDetailModal', () => {
     expect(screen.getByText('Merci !')).toBeInTheDocument();
     expect(screen.getByText('Masqué')).toBeInTheDocument();
     expect(screen.getByText(/2 signalements/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Note 4 sur 5' })).toBeInTheDocument();
+    expect(screen.getByText('Taux d’arrivée').parentElement).toHaveAttribute('title', expect.stringMatching(/réputées honorées/));
+    expect(screen.getByText('Dépensé').parentElement).toHaveAttribute('title', expect.stringMatching(/hors privatisations et parts d’invité/));
     expect(api.getBookingDetail).not.toHaveBeenCalled();
     expect(api.getPrivatizationDetail).not.toHaveBeenCalled();
   });
@@ -93,11 +96,11 @@ describe('UserDetailModal', () => {
 
   it('clic sur une réservation : détail chargé à la demande', async () => {
     api.getBookingDetail.mockResolvedValue({
-      ...profile.recentBookings[0], bookingSource: 'widget', cancelledBy: null, cancellationReason: null,
+      ...profile.recentBookings[0], bookingSource: 'widget', cancelledBy: 'system', cancellationReason: null,
       refusalReason: null, autoClosedAt: '2026-11-20T22:00:00Z', specialRequests: 'Chaise haute', specialOccasion: null,
       tablePreferences: null, tableLabel: 'T4', assignedTableCount: 1, actualArrivalTime: null, durationMinutes: 90,
-      paymentMethod: null, paidAt: null, previouslyPaidAmount: null, serviceFeeAmount: null, refundAmount: null,
-      refundStatus: null, requiresDeposit: false, depositAmount: null, depositStatus: 'none', depositAuthorizedAt: null,
+      paymentMethod: 'stripe', paidAt: null, previouslyPaidAmount: null, serviceFeeAmount: null, refundAmount: 5,
+      refundStatus: 'requires_action', requiresDeposit: false, depositAmount: null, depositStatus: 'none', depositAuthorizedAt: null,
       globalDiscount: null, couponCode: null, marketingDiscountAmount: null, isSplitBill: false,
       createdAt: '2026-11-18T10:00:00Z',
       orderItems: [{ id: 'o1', name: 'Plat du jour', quantity: 2, price: 18, originalPrice: null, discountType: null, discountValue: null, paymentStatus: 'unpaid', isPreOrdered: false }],
@@ -112,11 +115,17 @@ describe('UserDetailModal', () => {
     expect(within(dialog).getByText('2 × Plat du jour')).toBeInTheDocument();
     expect(within(dialog).getByText('Ami')).toBeInTheDocument();
     expect(within(dialog).getByText('Demande non confirmée avant la fin du service')).toBeInTheDocument();
+    // Statut « refused » : « Refusée par », libellés français des statuts bruts.
+    expect(within(dialog).getByText('Refusée par')).toBeInTheDocument();
+    expect(within(dialog).getByText('TheResto (automatique)')).toBeInTheDocument();
+    expect(within(dialog).getByText('Paiement en ligne')).toBeInTheDocument();
+    expect(within(dialog).getByText('Coordonnées bancaires demandées au client')).toBeInTheDocument();
+    expect(within(dialog).queryByText('requires_action')).not.toBeInTheDocument();
   });
 
   it('privatisation : détail au clic, conversation seulement sur « Afficher la conversation »', async () => {
     api.getPrivatizationDetail.mockResolvedValue({
-      ...profile.privatizations[0], occasionType: 'Anniversaire', specialRequests: null, isFullVenue: true,
+      ...profile.privatizations[0], occasionType: 'birthday', specialRequests: null, isFullVenue: true,
       formulaPrice: 40, formula: { name: 'Cocktail', description: 'Pièces salées', type: 'menuFixe', pricePerPerson: 40 },
       quoteVersion: 2, quoteAccepted: true, quoteAcceptedAt: null, quoteSignedAt: '2026-11-10T10:00:00Z',
       quoteLines: [{ description: 'Cocktail', quantity: 30, unitPrice: 40, vatRate: 10 }],
@@ -137,6 +146,7 @@ describe('UserDetailModal', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Le Rouennais/ }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Pièces salées')).toBeInTheDocument();
+    expect(within(dialog).getByText('Anniversaire')).toBeInTheDocument();
     expect(api.getPrivatizationConversation).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Afficher la conversation' }));
