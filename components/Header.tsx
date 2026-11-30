@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
-import { Bell, Menu, Server } from 'lucide-react';
+import { Menu, Server } from 'lucide-react';
+import { NotificationsMenu } from '@/components/NotificationsMenu';
 import { SIDEBAR_ID, useSidebarDrawer } from '@/components/SidebarDrawer';
 import { getClientEnvironment } from '@/lib/supabase/client';
 import type { AppEnvironment } from '@/lib/supabase/config';
@@ -84,12 +85,7 @@ export function Header() {
 
         <div className="h-4 w-px bg-gray-200"></div>
 
-        <button
-          title="Notifications"
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors relative"
-        >
-          <Bell size={16} />
-        </button>
+        <NotificationsMenu />
       </div>
     </header>
   );

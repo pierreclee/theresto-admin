@@ -45,6 +45,10 @@ const EXEMPT: Record<string, string> = {
   searchTwentyCompaniesAction:
     'journalisée par l Edge Function admin-onboarding (search_twenty_companies, nombre de résultats seulement), '
     + 'recherche refusée (503) si le journal échoue',
+  // notifications.ts : contrat docs/features/admin-notifications.md §5 (dépôt theresto_app)
+  getNotificationFeedAction:
+    'cloche « à traiter » relue toutes les 60 s, aucune donnée personnelle ; l écran de destination journalise ses lectures',
+  markNotificationsSeenAction: 'repère « vu jusqu à » de l admin lui-même (une date), aucune donnée personnelle',
   // ontime.ts : les RPC admin_* écrivent elles-mêmes platform_logs, dans la même transaction
   // que la lecture ou la décision (contrat docs/features/ontime-tracking.md §4)
   listOntimeReportsAction: 'journalisée par la RPC admin_ontime_reports (ontime_reports_viewed), même transaction',

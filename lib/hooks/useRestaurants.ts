@@ -6,6 +6,8 @@ import { verifyTotpCode } from '@/lib/auth/verifyTotp';
 import { useToast } from '@/components/shared/Toaster';
 import type { UpdateRestaurantInput } from '@/lib/types/restaurant';
 import type { SubscriptionPlanKey } from '@/lib/utils/subscriptionPlan';
+import { unwrapAction } from '@/lib/api/actionResult';
+import { NOTIFICATIONS_QUERY_KEY } from '@/lib/utils/notifications';
 
 export function useRestaurants(
   filters?: { status?: string | string[]; subscription?: string; search?: string },
@@ -111,6 +113,19 @@ export function useUpdateSubscription() {
       } else {
         toast('Abonnement mis à jour');
       }
+    },
+  });
+}
+
+/** « Kbis vérifié » : fiche, listes et cloche relues (l'élément « Kbis à vérifier » disparaît). */
+export function useMarkKbisVerified() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (restaurantId: string) => unwrapAction(adminApi.markKbisVerified(restaurantId)),
+    onSuccess: (_data, restaurantId) => {
+      queryClient.invalidateQueries({ queryKey: ['restaurant', restaurantId] });
+      queryClient.invalidateQueries({ queryKey: ['restaurants'] });
+      queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_QUERY_KEY });
     },
   });
 }
