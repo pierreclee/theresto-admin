@@ -277,9 +277,11 @@ Contrat : `docs/features/onboarding-accompagne.md` du dépôt theresto_app (migr
 See [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for detailed steps.
 
 **Quick deploy to production:**
-1. Merge PR to `main` branch
-2. GitHub Actions runs tests automatically
-3. On success, Vercel deploys to `admin.theresto.fr`
+1. Open a PR to `master`: GitHub Actions (`.github/workflows/ci.yml`) runs lint, type-check and
+   Jest (tests only, no deployment, no secret; skipped for documentation-only changes), and Vercel
+   builds a preview of the PR
+2. Merge the PR to `master` once the CI is green
+3. Vercel's Git integration deploys `master` to `admin.theresto.fr` (by default it does not wait for the CI)
 
 ## Support
 

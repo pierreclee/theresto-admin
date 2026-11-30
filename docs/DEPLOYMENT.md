@@ -25,18 +25,20 @@ Environment variables should be set for all environments (Development, Preview, 
 
 ### Deploy to Production
 
-1. **Merge to main branch**
+1. **Merge to `master`**
    ```bash
-   # Create pull request → review → merge to main
+   # Pull request → review → merge to master
    ```
 
-2. **GitHub Actions runs tests**
-   - Automatically triggered on push to `main`
-   - Must pass linting, type-check, and tests
-   - Workflow defined in `.github/workflows/test.yml`
+2. **GitHub Actions runs the tests** (`.github/workflows/ci.yml`)
+   - On every pull request to `master` and every push to `master`
+     (not for documentation-only changes: `**/*.md`, `docs/**`)
+   - Lint, type-check and Jest (`npm test -- --ci`), Node 22
+   - Tests only: the workflow deploys nothing and uses no secret
 
 3. **Vercel deploys to production**
-   - Once tests pass, Vercel automatically deploys to `admin.theresto.fr`
+   - Done by Vercel's Git integration on every push to `master`, independently of
+     GitHub Actions (by default it does not wait for the tests: check the CI before merging)
    - Deployment typically takes 2-3 minutes
 
 4. **Verify deployment**
@@ -134,7 +136,7 @@ Set up alerts for:
 
 ### Build fails with TypeScript errors
 - Run locally: `npm run type-check`
-- Fix issues before pushing to `main`
+- Fix issues before merging to `master`
 - Check GitHub Actions logs for details
 
 ### Deployment succeeds but app shows blank page
