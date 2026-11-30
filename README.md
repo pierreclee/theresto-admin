@@ -5,17 +5,21 @@ Admin panel pour la gestion centralisée de la plateforme TheResto (restaurants,
 ## Quick Start
 
 ### Prerequisites
-- Node.js 18+
-- Firebase project (`theresto-28747`)
-- `.env.local` with Firebase credentials
+- Node.js 22 (Next 16 requires Node >= 20.9), like the CI
+- Access to the Supabase projects of TheResto (staging and production)
+- `.env.local` with the Supabase variables (names below, values never committed)
 
 ### Installation
 
 ```bash
 npm install
-cp .env.local.example .env.local
-# Edit .env.local with your Firebase credentials
+# Create .env.local with the variables read in lib/supabase/config.ts:
+#   NEXT_PUBLIC_SUPABASE_URL_STAGING, NEXT_PUBLIC_SUPABASE_ANON_KEY_STAGING,
+#   NEXT_PUBLIC_SUPABASE_URL_PROD, NEXT_PUBLIC_SUPABASE_ANON_KEY_PROD,
+#   SUPABASE_SERVICE_ROLE_KEY_STAGING, SUPABASE_SERVICE_ROLE_KEY_PROD (server only)
 ```
+
+The environment (staging by default, or production) is chosen on the login page.
 
 ### Development
 
@@ -53,7 +57,9 @@ app/                  # Next.js App Router pages
 
 lib/
 ├── auth/             # AuthContext, hooks, types
-├── api/              # Cloud Functions callers
+├── actions/          # Server Actions (service-role client, admin log)
+├── api/              # Client wrappers of the Server Actions
+├── supabase/         # Supabase clients (browser, server) and environment config
 ├── hooks/            # TanStack Query hooks
 ├── types/            # TypeScript definitions
 └── utils/            # Error handling, validators
@@ -70,7 +76,7 @@ __tests__/
 
 ## Features
 
-- **Firebase Auth** with mandatory MFA (TOTP)
+- **Supabase Auth** with mandatory MFA (TOTP)
 - **Dashboard** with platform statistics
 - **Restaurant Management** with commission control
 - **Audit Logging** and monitoring
@@ -257,9 +263,9 @@ Contrat : `docs/features/onboarding-accompagne.md` du dépôt theresto_app (migr
 ## Key Documentation
 
 - [Deployment Guide](./docs/DEPLOYMENT.md) — Vercel, environment setup, custom domain
-- [Security Checklist](./docs/SECURITY.md) — MFA, Firestore rules, incident response
-- [Cloud Functions](./docs/cloud-functions.md) — Admin API endpoints
-- [Firestore Rules](./docs/firestore-rules.md) — Data access control
+- [Security Checklist](./docs/SECURITY.md) — MFA, incident response (partly written for Firebase)
+- [Cloud Functions](./docs/cloud-functions.md), [Firestore Rules](./docs/firestore-rules.md) — historical
+  (Firebase, no longer used: the admin now runs on Supabase)
 
 ## Development Workflow
 
@@ -287,5 +293,5 @@ See [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for detailed steps.
 
 For issues or questions:
 - Check existing documentation in `docs/`
-- Review Firebase Console logs
+- Review the Supabase logs (API, Auth, Edge Functions) of the environment concerned
 - Check Vercel deployment history

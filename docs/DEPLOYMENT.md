@@ -1,27 +1,35 @@
 # Deployment Guide
 
+The admin is a Next.js app hosted on Vercel. Its data lives in the two Supabase projects of
+TheResto (staging and production): no Firebase, no Cloud Functions. Server work goes through
+Server Actions (`lib/actions/`, service-role client) and the Supabase Edge Functions of the
+`theresto_app` repository.
+
 ## Vercel Deployment
 
 ### Prerequisites
-- Vercel account with project created
-- GitHub repository connected to Vercel
-- Firebase project `theresto-28747` configured
-- Domain `admin.theresto.fr` configured (IONOS)
+- Vercel project connected to this GitHub repository (Git integration)
+- Access to the Supabase projects (staging and production) to read their URL and keys
+- Domain `admin.theresto.fr` configured (IONOS DNS → Vercel)
+- Node.js 22 locally (Next 16 requires Node >= 20.9), like the CI
 
 ### Environment Variables
 
-Set these in the Vercel dashboard (Settings → Environment Variables):
+Names only (read in `lib/supabase/config.ts`); set the values in the Vercel dashboard
+(Settings → Environment Variables), never in the repository:
 
-```
-NEXT_PUBLIC_FIREBASE_API_KEY=<from Firebase console>
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=theresto-28747
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=theresto-28747.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=theresto-28747.appspot.com
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=<from Firebase console>
-NEXT_PUBLIC_FIREBASE_APP_ID=<from Firebase console>
-```
+| Variable | Exposed to the browser | Purpose |
+|----------|------------------------|---------|
+| `NEXT_PUBLIC_SUPABASE_URL_STAGING` | yes | API URL of the staging project |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY_STAGING` | yes | anon key of the staging project |
+| `NEXT_PUBLIC_SUPABASE_URL_PROD` | yes | API URL of the production project |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY_PROD` | yes | anon key of the production project |
+| `SUPABASE_SERVICE_ROLE_KEY_STAGING` | **no** (server only) | service-role key, staging |
+| `SUPABASE_SERVICE_ROLE_KEY_PROD` | **no** (server only) | service-role key, production |
 
-Environment variables should be set for all environments (Development, Preview, Production).
+The environment is chosen on the login page and kept in the `theresto_env` cookie (staging by
+default). The Supabase URLs are also allowed in the CSP (`connect-src`, `middleware.ts`).
+Set the variables for every Vercel environment that needs them (Production, Preview, Development).
 
 ### Deploy to Production
 
@@ -35,6 +43,7 @@ Environment variables should be set for all environments (Development, Preview, 
      (not for documentation-only changes: `**/*.md`, `docs/**`)
    - Lint, type-check and Jest (`npm test -- --ci`), Node 22
    - Tests only: the workflow deploys nothing and uses no secret
+   - In a PR, a new push cancels the running CI; on `master` the running CI goes to the end
 
 3. **Vercel deploys to production**
    - Done by Vercel's Git integration on every push to `master`, independently of
@@ -44,27 +53,20 @@ Environment variables should be set for all environments (Development, Preview, 
 4. **Verify deployment**
    - Check Vercel dashboard for deployment status
    - Visit https://admin.theresto.fr
-   - Test login with admin account and MFA
+   - Log in with an admin account (TOTP MFA) on staging, then on production
 
 ### Preview Deployments
 
-Every pull request gets an automatic preview deployment:
-- URL format: `<branch>--theresto-admin.vercel.app`
-- Automatically cleaned up when PR is merged or closed
-- Useful for testing before merging to main
+Vercel builds a preview of every pull request; its URL is shown on the PR. Useful for testing
+before merging to `master`.
 
 ### Manual Deployment via CLI
 
 If needed, deploy via Vercel CLI:
 
 ```bash
-# Install Vercel CLI
 npm i -g vercel
-
-# Login to Vercel
 vercel login
-
-# Deploy to production (requires --prod flag)
 vercel --prod
 ```
 
@@ -80,7 +82,7 @@ If issues occur in production:
 
 2. **Via Git**
    - Revert the problematic commit: `git revert <commit-hash>`
-   - Push to `main`
+   - Merge the revert to `master`
    - Vercel will automatically redeploy
 
 ## Custom Domain Setup
@@ -100,37 +102,24 @@ If issues occur in production:
 4. Wait for DNS propagation (typically 5-15 minutes)
 
 ### HTTPS
-Vercel automatically provisions SSL certificate via Let's Encrypt. HTTPS is enforced by Vercel.
+Vercel automatically provisions the SSL certificate. HTTPS is enforced by Vercel.
 
 ## Build Configuration
 
-Build settings are in `next.config.ts`:
-- Output type: `standalone`
-- Compression enabled
-- Image optimization with Vercel provider
+- `next.config.ts`: fixed security headers (`lib/security/securityHeaders.ts`)
+- `middleware.ts`: per-request CSP with a nonce
+- `vercel.json`: `npm run build`, output `.next`
 
-Build time typically < 5 minutes.
+## Monitoring
 
-## Monitoring Deployments
-
-### Vercel Analytics
-- Monitor at https://vercel.com
-- Dashboard shows deployment history, build times, and error rates
-
-### Firebase Cloud Functions Logs
-- Monitor Cloud Functions logs used by admin API
-- Go to Firebase Console → Functions → Logs
-- Check for errors in admin API endpoints
-
-### Real-time Monitoring
-Set up alerts for:
-- Failed deployments: configure in Vercel dashboard
-- High error rates in Cloud Functions: set up Firebase Alerts
+- Vercel: deployment history, build and function logs
+- Supabase (staging / production): API, Auth and Edge Function logs
+- Admin actions: `platform_logs`, shown on the Monitoring page
 
 ## Troubleshooting
 
 ### Deployment fails with environment variable error
-- Verify all `NEXT_PUBLIC_FIREBASE_*` variables are set in Vercel
+- Verify the `NEXT_PUBLIC_SUPABASE_*` and `SUPABASE_SERVICE_ROLE_KEY_*` variables are set in Vercel
 - Check that variables are set for the correct environments
 - Redeploy after updating variables
 
@@ -139,9 +128,9 @@ Set up alerts for:
 - Fix issues before merging to `master`
 - Check GitHub Actions logs for details
 
-### Deployment succeeds but app shows blank page
-- Check browser console for errors
-- Verify Firebase credentials are correct in environment variables
+### Deployment succeeds but app shows blank page or cannot log in
+- Check browser console for errors (CSP violations included)
+- Verify the Supabase URL and keys of the chosen environment
 - Check Vercel function logs for 500 errors
 
 ### HTTPS not working
@@ -149,48 +138,24 @@ Set up alerts for:
 - Check CNAME record in IONOS DNS
 - Wait for DNS propagation (can take 24 hours)
 
-## Performance Optimization
-
-### Build Size
-Monitor bundle size:
-```bash
-npm run build
-# Check .next/static/chunks for large files
-```
-
-### Image Optimization
-- Use Vercel Image Optimization: enabled by default
-- Images served from Vercel CDN
-
-### Caching
-- Static assets cached at edge
-- Configure cache headers in `next.config.ts` if needed
-
 ## Database Migrations
 
-Not applicable (uses Firestore, no schema migrations needed).
-
-## Zero-Downtime Deployments
-
-Vercel handles zero-downtime deployments:
-- Blue-green deployment strategy
-- New version tested before switching traffic
-- Automatic rollback if health checks fail
+None in this repository: the Supabase schema (migrations, RLS, Edge Functions) is managed and
+deployed by the `theresto_app` repository.
 
 ## Security Considerations
 
-- Environment variables never exposed in browser code (use `NEXT_PUBLIC_` prefix only for public Firebase config)
-- All private secrets remain in Vercel environment
-- HTTPS enforced
-- CSP headers configured in `next.config.ts`
+- Only the Supabase URLs and anon keys use the `NEXT_PUBLIC_` prefix; service-role keys stay
+  on the server (Server Actions)
+- HTTPS enforced, CSP with nonce (`middleware.ts`)
+- Admin access: `admin` claim, AAL2 session with a TOTP verified less than 2 hours ago
+  (`requireAdmin`, `AdminGuard`)
 
 ## Post-Deployment Checklist
 
 - [ ] Deployment successful in Vercel dashboard
-- [ ] No errors in Firebase Cloud Functions logs
-- [ ] Login works with Firebase Auth
-- [ ] MFA enrollment page loads
+- [ ] Login works on staging and production (Supabase Auth)
+- [ ] MFA enrollment and challenge pages load
 - [ ] Admin dashboard loads and displays data
 - [ ] Navigation to restaurants page works
-- [ ] No errors in browser console
-- [ ] Mobile responsive design tested
+- [ ] No errors (CSP included) in browser console
