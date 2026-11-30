@@ -64,6 +64,18 @@ const EXEMPT: Record<string, string> = {
   updatePlatformFeaturesAction:
     'journalisée par l Edge Function platform-status-settings (update_platform_features), '
     + 'modification annulée et refusée (503) si le journal échoue',
+  updatePlatformLaunchAction:
+    'journalisée par l Edge Function platform-status-settings (update_platform_launch), '
+    + 'modification annulée et refusée (503) si le journal échoue',
+  listPrelaunchTestersAction:
+    'journalisée par l Edge Function platform-status-settings (view_prelaunch_testers), '
+    + 'consultation refusée (503) si le journal échoue',
+  addPrelaunchTesterAction:
+    'journalisée par l Edge Function platform-status-settings (add_prelaunch_tester), '
+    + 'ajout annulé et refusé (503) si le journal échoue',
+  removePrelaunchTesterAction:
+    'journalisée par l Edge Function platform-status-settings (remove_prelaunch_tester), '
+    + 'retrait annulé et refusé (503) si le journal échoue',
   getMaintenancePeriodsAction: 'périodes de maintenance (niveau, début, fin), aucune donnée personnelle',
   // privatizationIncidents.ts
   listPrivatizationIncidentsAction:

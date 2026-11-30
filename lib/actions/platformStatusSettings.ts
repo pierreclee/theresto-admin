@@ -8,8 +8,11 @@ import type {
   MaintenancePeriod,
   PendingMaintenanceSegment,
   PlatformFeaturesInput,
+  PlatformLaunchInput,
   PlatformStatus,
   PlatformStatusInput,
+  PrelaunchTester,
+  PrelaunchTesterInput,
 } from '@/lib/types/platformStatus';
 
 // Mode maintenance de la plateforme, via l'Edge Function platform-status-settings (session de
@@ -58,6 +61,53 @@ export async function updatePlatformFeaturesAction(
     dishDiscoveryEnabled: input.dishDiscoveryEnabled === true,
     expectedFeaturesUpdatedAt: typeof input.expectedFeaturesUpdatedAt === 'string' ? input.expectedFeaturesUpdatedAt : null,
   });
+}
+
+/**
+ * Pré-ouverture de l'App client (fermée au public sauf admins et testeurs ; widget et Hub non
+ * concernés). TOTP de moins de 5 min, journal update_platform_launch écrit par la fonction
+ * (503 s'il échoue) ; contrôle de concurrence par launchUpdatedAt (409).
+ */
+export async function updatePlatformLaunchAction(
+  input: PlatformLaunchInput,
+): Promise<ActionResult<{ status: PlatformStatus; auditLogged: boolean }>> {
+  await requireAdmin();
+  // Deux champs, toujours présents : rien d'autre n'est transmis à la fonction.
+  return invokeEdgeFunction(FUNCTION_NAME, {
+    action: 'updateLaunch',
+    launched: input.launched === true,
+    expectedLaunchUpdatedAt: typeof input.expectedLaunchUpdatedAt === 'string' ? input.expectedLaunchUpdatedAt : null,
+  });
+}
+
+/**
+ * Testeurs de la pré-ouverture (adresses e-mail) : consultation journalisée par la fonction
+ * (view_prelaunch_testers), refusée (503) si le journal ne s'écrit pas.
+ */
+export async function listPrelaunchTestersAction(): Promise<ActionResult<{ testers: PrelaunchTester[] }>> {
+  await requireAdmin();
+  return invokeEdgeFunction(FUNCTION_NAME, { action: 'listPrelaunchTesters' });
+}
+
+/** Ajout d'un testeur (TOTP récent ; 409 already-exists ; journal add_prelaunch_tester). */
+export async function addPrelaunchTesterAction(
+  input: PrelaunchTesterInput,
+): Promise<ActionResult<{ tester: PrelaunchTester; auditLogged: boolean }>> {
+  await requireAdmin();
+  const label = typeof input.label === 'string' && input.label.trim() !== '' ? input.label.trim() : null;
+  return invokeEdgeFunction(FUNCTION_NAME, {
+    action: 'addPrelaunchTester',
+    email: String(input.email ?? '').trim().toLowerCase(),
+    label,
+  });
+}
+
+/** Retrait d'un testeur (TOTP récent ; 404 ; journal remove_prelaunch_tester). */
+export async function removePrelaunchTesterAction(
+  id: string,
+): Promise<ActionResult<{ removedId: string; auditLogged: boolean }>> {
+  await requireAdmin();
+  return invokeEdgeFunction(FUNCTION_NAME, { action: 'removePrelaunchTester', id: String(id) });
 }
 
 interface PeriodRow {

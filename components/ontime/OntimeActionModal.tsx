@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { TotpCodeField } from '@/components/shared/TotpCodeField';
 import { REASON_HINT, REASON_MAX_LENGTH, reasonError } from '@/lib/utils/ontime';
@@ -43,11 +43,22 @@ export function OntimeActionModal({
 }) {
   const reasonId = useId();
   const checkId = useId();
+  const warningId = useId();
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+
+  // Échap ferme la fenêtre, sauf pendant l'envoi (comme le bouton Fermer).
+  useEffect(() => {
+    if (pending) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [pending, onClose]);
 
   const handleConfirm = async () => {
     if (pending) return;
@@ -86,6 +97,7 @@ export function OntimeActionModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        aria-describedby={warning ? warningId : undefined}
         className="relative bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
@@ -129,7 +141,7 @@ export function OntimeActionModal({
           )}
 
           {warning && (
-            <div className="flex gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-100 text-xs text-amber-800">
+            <div id={warningId} className="flex gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-100 text-xs text-amber-800">
               <AlertTriangle size={15} className="shrink-0 mt-0.5" />
               <p>{warning}</p>
             </div>
