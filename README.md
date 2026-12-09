@@ -227,7 +227,7 @@ Actions `lib/actions/customerBlocks.ts` (RPC `admin_customer_blocks` et `admin_l
   motif et précision, début et fin, auteur (« Propriétaire » / « Équipe »), no-show et annulations.
 - **Lever le blocage :** confirmation, puis liste rechargée. Le `blocked_at` affiché est renvoyé tel quel :
   blocage reposé ou levé entre-temps → PT409 « Ce blocage a changé : rechargez la page. » ; fiche supprimée →
-  PT404. Pas de code TOTP de 5 minutes (la levée rend seulement la réservation en ligne au client).
+  PT404. Code TOTP de moins de 5 minutes exigé, comme pour les décisions onTime (`mfa-required` sinon).
 
 ## Litiges, refacturations et incidents (chantier C, lots C1 à C3)
 

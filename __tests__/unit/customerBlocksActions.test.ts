@@ -8,12 +8,13 @@
  */
 const rpc = jest.fn();
 const logInsert = jest.fn();
+const getSession = jest.fn();
 
 jest.mock('@supabase/ssr', () => ({ createServerClient: jest.fn() }));
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 jest.mock('@/lib/supabase/server', () => ({
   requireAdmin: jest.fn().mockResolvedValue({ id: 'admin-1', email: 'admin@theresto.fr' }),
-  createClient: jest.fn(),
+  createClient: jest.fn(async () => ({ auth: { getSession } })),
   getAdminClient: jest.fn(async () => ({
     rpc,
     from: (table: string) => {
@@ -39,7 +40,15 @@ const item = (over: Record<string, unknown> = {}) => ({
   no_show_count: 3, cancelled_count: 1, blocked_by: 'NE-DOIT-PAS-SORTIR', ...over,
 });
 
+const jwt = (claims: Record<string, unknown>) =>
+  `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y`;
+const now = () => Math.floor(Date.now() / 1000);
+const freshSession = () => ({ data: { session: { access_token: jwt({ aal: 'aal2', amr: [{ method: 'totp', timestamp: now() - 30 }] }) } } });
+const staleSession = () => ({ data: { session: { access_token: jwt({ aal: 'aal2', amr: [{ method: 'totp', timestamp: now() - 3600 }] }) } } });
+
 beforeEach(() => {
+  getSession.mockReset();
+  getSession.mockResolvedValue(freshSession());
   rpc.mockReset();
   logInsert.mockReset();
   (requireAdmin as jest.Mock).mockClear();
@@ -113,6 +122,16 @@ describe('liste', () => {
 });
 
 describe('levée', () => {
+  it('code TOTP de plus de 5 minutes, ou sans session : refus sans appel', async () => {
+    getSession.mockResolvedValue(staleSession());
+    await expect(liftCustomerBlockAction({ customerId: CID, expectedBlockedAt: BLOCKED_AT }))
+      .resolves.toMatchObject({ ok: false, code: 'mfa-required' });
+    getSession.mockResolvedValue({ data: { session: null } });
+    await expect(liftCustomerBlockAction({ customerId: CID, expectedBlockedAt: BLOCKED_AT }))
+      .resolves.toMatchObject({ ok: false, code: 'mfa-required' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('arguments du contrat : blocked_at renvoyé tel quel', async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     await expect(liftCustomerBlockAction({ customerId: CID, expectedBlockedAt: BLOCKED_AT }))

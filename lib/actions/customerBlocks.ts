@@ -10,11 +10,13 @@
 // actions n'appellent donc pas logAdminAction (entrées EXEMPT de actionsLogged.test.ts). Si le
 // journal ne s'écrit pas, la RPC échoue entière et l'action renvoie une erreur.
 //
-// Levée : pas de code TOTP de 5 minutes (requireAdmin suffit : AAL2 et TOTP de moins de 2 h) ;
-// elle rend seulement au client la réservation en ligne chez ce restaurant. Concurrence :
+// Levée : en plus de requireAdmin (AAL2, TOTP de moins de 2 h), un code TOTP vérifié il y a
+// moins de 5 minutes est exigé, comme pour les décisions onTime (elle annule une décision d'un
+// restaurant). Concurrence :
 // blocked_at affiché renvoyé tel quel (PT409 si le blocage a été reposé ou levé entre-temps).
 
-import { getAdminClient, requireAdmin } from '@/lib/supabase/server';
+import { createClient, getAdminClient, requireAdmin } from '@/lib/supabase/server';
+import { hasRecentTotp, MFA_REQUIRED_CODE, RECENT_MFA_REQUIRED_MESSAGE } from '@/lib/utils/recentMfa';
 import type { ActionResult } from '@/lib/supabase/invokeFunction';
 import {
   CUSTOMER_BLOCK_CONFLICT_MESSAGE,
@@ -112,6 +114,12 @@ export async function liftCustomerBlockAction(input: {
   }
   if (typeof input.expectedBlockedAt !== 'string' || !input.expectedBlockedAt) {
     return { ok: false, code: 'conflict', error: CUSTOMER_BLOCK_CONFLICT_MESSAGE };
+  }
+  // Code TOTP de moins de 5 minutes (après requireAdmin), sinon refus sans appel.
+  const supabase = await createClient();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!hasRecentTotp(session?.access_token)) {
+    return { ok: false, code: MFA_REQUIRED_CODE, error: RECENT_MFA_REQUIRED_MESSAGE };
   }
   const db = await getAdminClient();
   const { error } = await db.rpc('admin_lift_customer_block', {
