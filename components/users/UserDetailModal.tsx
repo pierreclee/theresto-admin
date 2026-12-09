@@ -18,6 +18,7 @@ import {
 import { formatDay, formatEuro, plural } from './crmFormat';
 import { UserBookingDetailModal } from './UserBookingDetailModal';
 import { UserPrivatizationDetailModal } from './UserPrivatizationDetailModal';
+import { ReliabilitySection } from './ReliabilitySection';
 
 const ARRIVAL_RATE_HELP =
   'Taux d’arrivée : réservations honorées (réputées honorées comprises) / (honorées + no-show).';
@@ -69,6 +70,7 @@ export function UserDetailModal({ user, onClose }: Props) {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [openBookingId, setOpenBookingId] = useState<string | null>(null);
   const [openPrivatizationId, setOpenPrivatizationId] = useState<string | null>(null);
+  const [reliabilityDialogOpen, setReliabilityDialogOpen] = useState(false);
   const { data: profile, isPending, error: profileError } = useUserCrmProfile(user.id);
   const { mutateAsync: moderateUser } = useModerateUser();
 
@@ -77,11 +79,12 @@ export function UserDetailModal({ user, onClose }: Props) {
 
   // Close on Escape key
   useEffect(() => {
-    if (openBookingId || openPrivatizationId) return; // Échap ferme d'abord le détail ouvert.
+    // Échap ferme d'abord le détail ou la confirmation ouverts.
+    if (openBookingId || openPrivatizationId || reliabilityDialogOpen) return;
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [onClose, openBookingId, openPrivatizationId]);
+  }, [onClose, openBookingId, openPrivatizationId, reliabilityDialogOpen]);
 
   const handleModerate = async (action: ModerationAction, reason?: string) => {
     await moderateUser({ userId: user.id, action, reason });
@@ -209,6 +212,9 @@ export function UserDetailModal({ user, onClose }: Props) {
                 <p className="text-[11px] text-gray-400 px-1">
                   {ARRIVAL_RATE_HELP} {SPENT_HELP}
                 </p>
+
+                {/* Fiabilité : lue à la demande (chaque lecture est journalisée). */}
+                <ReliabilitySection userId={user.id} onDialogChange={setReliabilityDialogOpen} />
 
                 {/* Recent bookings */}
                 <div>
