@@ -25,6 +25,7 @@ import {
   Timer,
   Scale,
   Inbox,
+  Ban,
   X,
 } from 'lucide-react';
 
@@ -34,6 +35,7 @@ const routes: { href: string; label: string; icon: React.ElementType; exact?: bo
   { href: '/restaurants', label: 'Restaurants', icon: Store },
   { href: '/access-requests', label: 'Demandes d’espace', icon: Inbox },
   { href: '/users', label: 'Utilisateurs', icon: Users },
+  { href: '/blocked-customers', label: 'Clients bloqués', icon: Ban },
   { href: '/ontime', label: 'OnTime', icon: Timer },
   { href: '/incidents', label: 'Incidents de paiement', icon: AlertTriangle },
   { href: '/disputes', label: 'Litiges', icon: Scale },

@@ -15,6 +15,7 @@ const pageTitles: Record<string, string> = {
   '/restaurants': 'Restaurants',
   '/access-requests': 'Demandes d’espace',
   '/users': 'Utilisateurs',
+  '/blocked-customers': 'Clients bloqués',
   '/ontime': 'OnTime',
   '/incidents': 'Incidents de paiement',
   '/disputes': 'Litiges',
