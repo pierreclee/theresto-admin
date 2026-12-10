@@ -269,6 +269,47 @@ Server Actions `lib/actions/disputes.ts`, lecture seule, clé service après `re
   `ontime_*` ; « réservations en ligne coupées » seulement si `online_bookings_blocked`, « Litige perdu :
   refacturé » seulement si `has_recharge`.
 
+## Modération des contenus (DSA)
+
+Contrat : `docs/features/content-moderation.md` du dépôt theresto_app (signalement : lot 1 ; décisions,
+masquage, contestation, conservation : lots 2 à 4). Les signalements sont faits dans l'App (bouton « Signaler »)
+ou sur le formulaire public `app.theresto.fr/signaler` ; jamais d'action automatique au signalement : le contenu
+reste visible jusqu'à la décision prise ici. Server Actions `lib/actions/contentModeration.ts`, hooks
+`lib/hooks/useContentModeration.ts`, composants `components/moderation/ContentModeration*` (à ne pas confondre
+avec `components/users/ModerationModal.tsx`, modération des comptes).
+
+- **Page `/moderation`** (entrée « Modération » de la barre latérale, avec compteur) : onglets « À traiter »
+  (signalements ouverts regroupés par contenu, urgents en tête, repère rouge), « À revoir » (contenus modifiés
+  par leur auteur après un masquage : ancienne et nouvelle valeur, « Vu » ou « Rouvrir la fiche ») et
+  « Historique » (décisions prises) ; filtre par type de contenu ; `?onglet=revoir|historique` (liens de la
+  cloche : `content_report`, `moderated_content_changed`, `provisional_hide_overdue`) et `?restaurant=<id>`
+  (contenus d'un seul restaurant).
+- **Fiche d'un contenu :** état actuel et capture prise au signalement, fichiers en quarantaine (« Réessayer »
+  en cas d'échec), contexte (restaurant, auteur, messages précédents d'une conversation), signalements (motif,
+  explication, canal, date) et décisions passées.
+- **Actions :** « Masquer à titre conservatoire » ; décision motivée « Rejeter », « Masquer » ou « Masquer et
+  sanctionner » : fondement (contenu illicite ou règles de la plateforme) et précision, exposé des motifs
+  prérempli et modifiable (10 à 4 000 caractères ; envoyé par e-mail à l'auteur d'un contenu masqué, jamais
+  aux signaleurs, qui ne reçoivent que l'issue), sanction (avertissement, suspension ou
+  bannissement du compte auteur, désactivés sans compte auteur ; suspension du restaurant pour son propre
+  contenu), case « J'ai vérifié le contenu et les signalements ». Un nouveau signalement arrivé pendant la
+  décision la refuse (conflit) : la fiche est rechargée.
+- **TOTP :** toute écriture (masquage, décision, « Vu », reprise des fichiers) exige un code TOTP saisi dans la
+  modale, vérifié dans le navigateur puis revérifié côté serveur (facteur de moins de 5 minutes, `mfa-required`
+  sinon).
+- **Écritures :** masquage, décision et reprise des fichiers passent par l'Edge Function `content-moderation`
+  avec la session de l'admin (déplacement des fichiers, e-mails de décision) ; « Vu » par la RPC
+  `admin_ack_moderated_change`.
+- **Journal :** les lectures et écritures sont journalisées par les RPC `admin_moderation_*` ou par l'Edge
+  Function, dans la même transaction (entrées `EXEMPT` de `actionsLogged.test.ts`) ; identifiants, type,
+  résultat et sanction seulement, jamais le contenu, l'exposé des motifs ni une identité. La file elle-même
+  (motifs et nombres, ni texte ni identité) n'est pas journalisée ; l'ouverture d'une fiche l'est.
+- **Identité des signaleurs :** jamais affichée par défaut ; bouton « Voir l'identité » par signalement, qui
+  appelle `admin_moderation_reporter_identity` (consultation journalisée, sans l'identité dans le journal).
+- **Suspension d'un restaurant depuis sa fiche** (`ApprovalModal`) : le motif saisi est enregistré dans
+  `restaurants.moderation_reason` (clé service) avec la suspension et effacé à la levée (approbation) ; journal
+  `suspend_restaurant` avec `hasReason`, jamais le texte.
+
 ## Onboarding accompagné et demandes d'espace restaurant
 
 Contrat : `docs/features/onboarding-accompagne.md` du dépôt theresto_app (migrations
