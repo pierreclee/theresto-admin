@@ -1,0 +1,450 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import NextLink from 'next/link';
+import { AlertTriangle, X } from 'lucide-react';
+import { Badge } from '@/components/shared/Badge';
+import { useToast } from '@/components/shared/Toaster';
+import { ContentModerationConfirmModal } from '@/components/moderation/ContentModerationConfirmModal';
+import {
+  ContentModerationDecisionModal,
+  type ContentModerationDecisionMode,
+} from '@/components/moderation/ContentModerationDecisionModal';
+import { ContentModerationOutcomeBadge } from '@/components/moderation/ContentModerationHistory';
+import {
+  useModerationTarget,
+  useProvisionalHide,
+  useRetryHeldFiles,
+  useRevealReporterIdentity,
+} from '@/lib/hooks/useContentModeration';
+import { actionErrorMessage } from '@/lib/api/actionResult';
+import { formatInstant } from '@/lib/utils/restaurantAlerts';
+import {
+  canSuspendRestaurant,
+  channelLabel,
+  groundLabel,
+  heldFileStateLabel,
+  moderationReference,
+  reasonFamilyLabel,
+  reportReasonLabel,
+  sanctionLabel,
+  targetLabel,
+} from '@/lib/utils/contentModeration';
+import type {
+  ModerationTargetRef,
+  ReporterIdentity,
+  TargetDetail,
+  TargetReport,
+} from '@/lib/types/contentModeration';
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+const TEXT_KEYS: { key: string; label: string }[] = [
+  { key: 'name', label: 'Nom' },
+  { key: 'text', label: 'Texte' },
+];
+
+const isHttpUrl = (v: unknown): v is string => typeof v === 'string' && /^https:\/\//i.test(v);
+
+/**
+ * Valeur d'un contenu ou d'une capture (clés `name`, `text`, `image_url`, `attachment_url`…).
+ * Jamais un identifiant de compte (author_user_id, sender_id). Une image n'est pas chargée :
+ * lien seulement (une photo en quarantaine n'est plus à son adresse publique).
+ */
+export function ContentModerationValue({ value, empty }: { value: Record<string, unknown> | null; empty: string }) {
+  if (!value) return <p className="text-sm text-gray-400">{empty}</p>;
+  const texts = TEXT_KEYS.filter(({ key }) => typeof value[key] === 'string' && (value[key] as string).trim());
+  const image = value.image_url;
+  const attachment = value.attachment_url;
+  if (texts.length === 0 && !image && !attachment) return <p className="text-sm text-gray-400">{empty}</p>;
+  return (
+    <div className="space-y-2">
+      {texts.map(({ key, label }) => (
+        <div key={key}>
+          {texts.length > 1 && <p className="text-xs text-gray-400">{label}</p>}
+          <blockquote className="text-sm text-gray-800 whitespace-pre-wrap break-words bg-gray-50 border border-gray-100 rounded-lg px-3 py-2">
+            {value[key] as string}
+          </blockquote>
+        </div>
+      ))}
+      {typeof image === 'string' && image && (
+        <p className="text-sm break-all">
+          Image :{' '}
+          {isHttpUrl(image) ? (
+            <a href={image} target="_blank" rel="noopener noreferrer nofollow" className="text-[#FF6B35] hover:underline">
+              ouvrir
+            </a>
+          ) : (
+            <span className="text-gray-600">{image}</span>
+          )}
+        </p>
+      )}
+      {typeof attachment === 'string' && attachment && <p className="text-sm text-gray-600">Pièce jointe (fichier privé)</p>}
+    </div>
+  );
+}
+
+/** Capture du signalement le plus récent (prise par la base au signalement). */
+export function latestCapture(detail: TargetDetail): Record<string, unknown> | null {
+  const sorted = [...detail.reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return sorted.find((r) => r.snapshot)?.snapshot ?? null;
+}
+
+function StateBadges({ detail }: { detail: TargetDetail }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {!detail.exists ? (
+        <Badge label="Supprimé par son auteur" variant="gray" size="sm" />
+      ) : detail.online ? (
+        <Badge label="En ligne" variant="success" size="sm" />
+      ) : (
+        <Badge label="Plus en ligne" variant="gray" size="sm" />
+      )}
+      {detail.changedSinceCapture && <Badge label="Modifié depuis le signalement" variant="warning" size="sm" />}
+      {detail.masking && (
+        <Badge
+          label={detail.masking.provisional
+            ? `Masqué à titre conservatoire le ${formatInstant(detail.masking.hiddenAt)}`
+            : `Masqué le ${formatInstant(detail.masking.hiddenAt)}`}
+          variant="error"
+          size="sm"
+        />
+      )}
+    </div>
+  );
+}
+
+function IdentityLine({ identity }: { identity: ReporterIdentity }) {
+  return (
+    <div className="text-xs text-gray-700 bg-orange-50 border border-orange-100 rounded-lg px-2.5 py-1.5 mt-1.5 break-words">
+      <span className="font-medium">{identity.reporterName || 'Nom inconnu'}</span>
+      {identity.reporterEmail && <> · {identity.reporterEmail}</>}
+      {identity.reporterUserId && (
+        <>
+          {' · '}
+          <NextLink href={`/users?user=${identity.reporterUserId}`} className="text-[#FF6B35] hover:underline">
+            Voir le compte
+          </NextLink>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ReportItem({ report }: { report: TargetReport }) {
+  const reveal = useRevealReporterIdentity();
+  const [identity, setIdentity] = useState<ReporterIdentity | null>(null);
+  const [error, setError] = useState('');
+
+  const show = async () => {
+    setError('');
+    try {
+      setIdentity(await reveal.mutateAsync(report.id));
+    } catch (e) {
+      setError(actionErrorMessage(e, "Impossible d'afficher l'identité du signaleur."));
+    }
+  };
+
+  return (
+    <li className="rounded-lg border border-gray-100 p-3 text-sm space-y-1" data-testid="moderation-report">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-medium text-gray-900">{reportReasonLabel(report.reason)}</span>
+        <span className="text-xs text-gray-500">· {reasonFamilyLabel(report.family)}</span>
+        {report.priority === 'urgent' && <Badge label="Urgent" variant="error" size="sm" />}
+        {report.status !== 'open' && <Badge label="Traité" variant="gray" size="sm" />}
+      </div>
+      {report.explanation && <p className="text-gray-700 whitespace-pre-wrap break-words">{report.explanation}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-gray-500">
+          {channelLabel(report.channel)} · {formatInstant(report.createdAt)} · réf. {moderationReference(report.id)}
+        </p>
+        {!identity && (
+          <button
+            type="button"
+            onClick={show}
+            disabled={reveal.isPending}
+            className="text-xs font-medium text-gray-600 border border-gray-200 rounded-lg px-2.5 py-1 hover:text-[#FF6B35] hover:border-[#FF6B35]/30 disabled:opacity-50"
+          >
+            Voir l&apos;identité
+          </button>
+        )}
+      </div>
+      {identity && <IdentityLine identity={identity} />}
+      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+    </li>
+  );
+}
+
+type Pending = { kind: 'provisional' } | { kind: 'retry' } | { kind: 'decide'; mode: ContentModerationDecisionMode };
+
+/**
+ * Fiche d'un contenu signalé (lecture journalisée par la RPC à chaque ouverture) : état, contenu
+ * et capture, fichiers en quarantaine, contexte, signalements (identité à la demande), décisions
+ * passées, puis masquage conservatoire et décision motivée.
+ */
+export function ContentModerationTargetDialog({ target, onClose }: { target: ModerationTargetRef; onClose: () => void }) {
+  const toast = useToast();
+  const { data: detail, error, isPending, refetch } = useModerationTarget(target);
+  const provisional = useProvisionalHide();
+  const retry = useRetryHeldFiles();
+  const [pending, setPending] = useState<Pending | null>(null);
+
+  useEffect(() => {
+    if (pending) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [pending, onClose]);
+
+  const canDecide = !!detail && (detail.openReportCount > 0 || detail.masking?.provisional === true);
+  const canHide = !!detail && detail.exists && !detail.masking;
+  const canSanction = !!detail && (!!detail.authorUserId || canSuspendRestaurant(detail));
+  const failedFiles = detail?.masking?.heldFiles.some((f) => f.state === 'failed') ?? false;
+  const capture = detail ? latestCapture(detail) : null;
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40 flex items-center justify-center p-4">
+        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Contenu signalé"
+          className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto"
+        >
+          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-gray-900">{targetLabel(target)}</h3>
+              <p className="text-xs text-gray-400">réf. {moderationReference(target.id)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500"
+              aria-label="Fermer"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-5">
+            {error ? (
+              <p role="alert" className="text-sm text-red-600 flex items-center gap-2">
+                <AlertTriangle size={15} />
+                {actionErrorMessage(error, 'Impossible de charger la fiche de ce contenu.')}
+              </p>
+            ) : isPending || !detail ? (
+              <p className="text-sm text-gray-400">Chargement…</p>
+            ) : (
+              <>
+                <StateBadges detail={detail} />
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Section title={detail.masking ? 'Contenu masqué (valeur mise de côté)' : 'Contenu actuel'}>
+                    <ContentModerationValue value={detail.content} empty="Contenu indisponible." />
+                  </Section>
+                  <Section title="Capture au signalement">
+                    <ContentModerationValue value={capture} empty="Pas de capture (masquage sans signalement)." />
+                  </Section>
+                </div>
+
+                {detail.masking && detail.masking.heldFiles.length > 0 && (
+                  <Section title="Fichiers en quarantaine">
+                    <ul className="space-y-1 text-sm">
+                      {detail.masking.heldFiles.map((f) => (
+                        <li key={`${f.bucket}/${f.path}`} className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-gray-700 break-all min-w-0">{f.path.split('/').pop() || f.path}</span>
+                          <Badge label={heldFileStateLabel(f.state)} variant={f.state === 'failed' ? 'error' : 'gray'} size="sm" />
+                        </li>
+                      ))}
+                    </ul>
+                    {failedFiles && (
+                      <button
+                        type="button"
+                        onClick={() => setPending({ kind: 'retry' })}
+                        className="mt-2 px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50"
+                      >
+                        Réessayer
+                      </button>
+                    )}
+                  </Section>
+                )}
+
+                <Section title="Contexte">
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <dt className="text-xs text-gray-400">Restaurant</dt>
+                      <dd>
+                        {detail.restaurant ? (
+                          <NextLink href={`/restaurants/${detail.restaurant.id}`} className="text-[#FF6B35] hover:underline break-words">
+                            {detail.restaurant.name || 'Restaurant anonymisé'}
+                          </NextLink>
+                        ) : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-gray-400">Auteur</dt>
+                      <dd>
+                        {detail.authorUserId ? (
+                          <NextLink href={`/users?user=${detail.authorUserId}`} className="text-[#FF6B35] hover:underline">
+                            Voir le compte
+                          </NextLink>
+                        ) : detail.side === 'restaurant' ? 'Le restaurant' : 'Aucun compte'}
+                      </dd>
+                    </div>
+                  </dl>
+                  {detail.target.kind === 'message' && detail.conversation.length > 0 && (
+                    <div className="mt-3">
+                      <p className="text-xs text-gray-400 mb-1">Messages précédents</p>
+                      <ol className="space-y-1.5">
+                        {detail.conversation.map((m) => (
+                          <li key={m.id} className="text-sm bg-gray-50 border border-gray-100 rounded-lg px-3 py-1.5">
+                            <p className="text-xs text-gray-500">
+                              {m.side === 'restaurant' ? 'Restaurant' : 'Client'} · {formatInstant(m.createdAt)}
+                            </p>
+                            <p className="text-gray-800 whitespace-pre-wrap break-words">
+                              {m.deletedForAll ? 'Message effacé' : m.moderated ? 'Message masqué par TheResto' : m.text || (m.hasAttachment ? 'Pièce jointe' : '—')}
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                </Section>
+
+                <Section title={`Signalements (${detail.openReportCount} ouverts)`}>
+                  {detail.reports.length === 0 ? (
+                    <p className="text-sm text-gray-400">Aucun signalement.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {detail.reports.map((report) => <ReportItem key={report.id} report={report} />)}
+                    </ul>
+                  )}
+                </Section>
+
+                {detail.decisions.length > 0 && (
+                  <Section title="Décisions">
+                    <ul className="space-y-2">
+                      {detail.decisions.map((d) => (
+                        <li key={d.decisionId} className="rounded-lg border border-gray-100 p-3 text-sm space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <ContentModerationOutcomeBadge outcome={d.outcome} targetGone={d.targetGone} />
+                            {d.outcome === 'hidden' && (
+                              <span className="text-gray-700">
+                                {groundLabel(d.ground)}{d.groundDetail ? ` (${d.groundDetail})` : ''}
+                              </span>
+                            )}
+                            {d.sanction !== 'none' && <span className="text-gray-700">· {sanctionLabel(d.sanction)}</span>}
+                          </div>
+                          <p className="text-xs text-gray-500 break-words">
+                            {formatInstant(d.createdAt)}{d.decidedByEmail ? ` · ${d.decidedByEmail}` : ''} · réf. {moderationReference(d.decisionId)}
+                          </p>
+                          <details>
+                            <summary className="text-xs text-gray-500 cursor-pointer">Exposé des motifs</summary>
+                            <p className="text-sm text-gray-800 whitespace-pre-wrap break-words mt-1">{d.statement}</p>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                )}
+
+                <div className="flex flex-wrap gap-2 justify-end pt-1">
+                  {canHide && (
+                    <button
+                      type="button"
+                      onClick={() => setPending({ kind: 'provisional' })}
+                      className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl"
+                    >
+                      Masquer à titre conservatoire
+                    </button>
+                  )}
+                  {canDecide && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setPending({ kind: 'decide', mode: 'reject' })}
+                        className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl"
+                      >
+                        Rejeter
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPending({ kind: 'decide', mode: 'hide' })}
+                        className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl"
+                      >
+                        Masquer
+                      </button>
+                      {canSanction && (
+                        <button
+                          type="button"
+                          onClick={() => setPending({ kind: 'decide', mode: 'sanction' })}
+                          className="px-4 py-2 text-sm font-medium text-white bg-gray-800 hover:bg-gray-900 rounded-xl"
+                        >
+                          Masquer et sanctionner
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {pending?.kind === 'provisional' && detail && (
+        <ContentModerationConfirmModal
+          title="Masquer à titre conservatoire"
+          warning="Le contenu est retiré tout de suite, en attendant la décision (sous 72 h). Rien n'est supprimé : il est remis en place si les signalements sont rejetés. Personne n'est prévenu à ce stade."
+          confirmation="J'ai vérifié le contenu et les signalements"
+          confirmLabel="Masquer"
+          danger
+          onConfirm={async (totpCode) => {
+            await provisional.mutateAsync({ ...detail.target, totpCode });
+          }}
+          onClose={() => setPending(null)}
+        />
+      )}
+
+      {pending?.kind === 'retry' && (
+        <ContentModerationConfirmModal
+          title="Réessayer les fichiers"
+          warning="Reprend les fichiers en attente ou en échec de tous les contenus masqués, et les e-mails de décision non envoyés."
+          confirmLabel="Réessayer"
+          onConfirm={async (totpCode) => {
+            await retry.mutateAsync({ totpCode });
+          }}
+          onClose={() => setPending(null)}
+        />
+      )}
+
+      {pending?.kind === 'decide' && detail && (
+        <ContentModerationDecisionModal
+          detail={detail}
+          mode={pending.mode}
+          onDecided={() => {
+            setPending(null);
+            onClose();
+          }}
+          onConflict={(message) => {
+            setPending(null);
+            toast(message, 'error');
+            // Rejoint la relecture lancée par l'invalidation du hook (une seule lecture journalisée).
+            void refetch({ cancelRefetch: false });
+          }}
+          onClose={() => setPending(null)}
+        />
+      )}
+    </>
+  );
+}

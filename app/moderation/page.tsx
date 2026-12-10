@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ContentModerationQueue } from '@/components/moderation/ContentModerationQueue';
 import { ContentModerationHistory } from '@/components/moderation/ContentModerationHistory';
 import { ContentModerationReviewList } from '@/components/moderation/ContentModerationReviewList';
+import { ContentModerationTargetDialog } from '@/components/moderation/ContentModerationTargetDialog';
 import { useModeratedChanges, useModerationOpenSummary } from '@/lib/hooks/useContentModeration';
 import { useAdminBadgesEnabled } from '@/lib/hooks/useNotifications';
 import {
@@ -55,7 +56,7 @@ function ModerationContent() {
   }
 
   const [kind, setKind] = useState<TargetKind | null>(null);
-  const [, setSelected] = useState<ModerationTargetRef | null>(null);
+  const [selected, setSelected] = useState<ModerationTargetRef | null>(null);
   const kindId = useId();
 
   const badgesEnabled = useAdminBadgesEnabled();
@@ -159,6 +160,14 @@ function ModerationContent() {
           )}
         </div>
       </div>
+
+      {selected && (
+        <ContentModerationTargetDialog
+          key={`${selected.kind}:${selected.id}:${selected.key}`}
+          target={selected}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </div>
   );
 }
