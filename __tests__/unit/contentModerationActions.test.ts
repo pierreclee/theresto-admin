@@ -39,6 +39,7 @@ jest.mock('@/lib/supabase/server', () => ({
 jest.mock('@/lib/supabase/invokeFunction', () => ({ invokeEdgeFunction: (...a: unknown[]) => invokeEdgeFunction(...a) }));
 
 import { requireAdmin } from '@/lib/supabase/server';
+import { MfaRequiredError } from '@/lib/utils/recentMfa';
 import {
   acknowledgeModeratedChange,
   decideModeration,
@@ -111,12 +112,18 @@ describe('refus sans admin', () => {
     ['masquage', () => provisionalHide({ kind: 'review', id: TID, key: '' })],
     ['décision', () => decideModeration(decision())],
     ['reprise', () => retryHeldFiles()],
-  ])('%s : requireAdmin refuse, rien n est appelé', async (_name, run) => {
-    (requireAdmin as jest.Mock).mockRejectedValueOnce(new Error('NEXT_REDIRECT'));
-    await expect(run()).rejects.toThrow('NEXT_REDIRECT');
+  ])('%s : session périmée, refus typé sans exception, rien n est appelé', async (_name, run) => {
+    (requireAdmin as jest.Mock).mockRejectedValueOnce(new Error('Unauthorized: No user session found on server'));
+    await expect(run()).resolves.toMatchObject({ ok: false, code: 'unauthenticated' });
     expect(rpc).not.toHaveBeenCalled();
     expect(invokeEdgeFunction).not.toHaveBeenCalled();
     expect(tableCalls).toEqual([]);
+  });
+
+  it('second facteur à refaire : code mfa-required', async () => {
+    (requireAdmin as jest.Mock).mockRejectedValueOnce(new MfaRequiredError('AAL2 requis'));
+    await expect(listModerationQueue({ tab: 'open', page: 1 })).resolves.toMatchObject({ ok: false, code: 'mfa-required' });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 

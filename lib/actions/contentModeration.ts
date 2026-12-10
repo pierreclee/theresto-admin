@@ -21,7 +21,7 @@
 import { createClient, getAdminClient, requireAdmin } from '@/lib/supabase/server';
 import { invokeEdgeFunction, type ActionResult } from '@/lib/supabase/invokeFunction';
 import { ADMIN_LOG_FAILED_MESSAGE } from '@/lib/audit/messages';
-import { hasRecentTotp, MFA_REQUIRED_CODE, RECENT_MFA_REQUIRED_MESSAGE } from '@/lib/utils/recentMfa';
+import { hasRecentTotp, MfaRequiredError, MFA_REQUIRED_CODE, RECENT_MFA_REQUIRED_MESSAGE } from '@/lib/utils/recentMfa';
 import {
   MODERATED_CHANGES_DAYS,
   MODERATION_PAGE_SIZE,
@@ -133,6 +133,24 @@ function functionFailure(result: { code?: string; error: string }, fallback: str
 
 const notFound = (): Failure => ({ ok: false, code: 'not-found', error: NOT_FOUND_MESSAGE });
 const invalid = (error: string): Failure => ({ ok: false, code: 'invalid-argument', error });
+
+/**
+ * Admin de la session, ou refus typé : requireAdmin lève (session absente ou expirée, second
+ * facteur à refaire), ce qui ferait répondre 500 à la Server Action avant la redirection ; le
+ * hook lit le code et renvoie vers la connexion.
+ */
+async function authorize(): Promise<Awaited<ReturnType<typeof requireAdmin>> | Failure> {
+  try {
+    return await requireAdmin();
+  } catch (error) {
+    if (error instanceof MfaRequiredError) {
+      return { ok: false, code: MFA_REQUIRED_CODE, error: RECENT_MFA_REQUIRED_MESSAGE };
+    }
+    return { ok: false, code: 'unauthenticated', error: SESSION_MESSAGE };
+  }
+}
+
+const isFailure = (value: object): value is Failure => 'ok' in value;
 
 /** Refus si aucun code TOTP n'a été vérifié il y a moins de 5 minutes (après requireAdmin). */
 async function recentTotpRefusal(): Promise<Failure | null> {
@@ -323,7 +341,8 @@ function pickTargetDetail(raw: unknown, ref: ModerationTargetRef): TargetDetail 
  * Sans donnée personnelle (ni texte ni identité) : la RPC n'écrit pas de journal.
  */
 export async function listModerationQueue(input: ModerationQueueInput): Promise<ActionResult<ModerationQueuePage>> {
-  const admin = await requireAdmin();
+  const admin = await authorize();
+  if (isFailure(admin)) return admin;
   const tab = input?.tab;
   if (tab !== 'open' && tab !== 'history') return invalid('Onglet inconnu.');
   const kind = input.kind ?? null;
@@ -365,7 +384,8 @@ export async function listModerationQueue(input: ModerationQueueInput): Promise<
 export async function listModeratedChanges(
   input: { page: number; restaurantId?: string | null },
 ): Promise<ActionResult<Page<ModeratedChangeItem>>> {
-  await requireAdmin();
+  const session = await authorize();
+  if (isFailure(session)) return session;
   const page = Number.isInteger(input?.page) && input.page >= 1 ? input.page : 1;
   const restaurantId = input?.restaurantId ?? null;
   if (restaurantId !== null && (typeof restaurantId !== 'string' || !UUID.test(restaurantId))) return notFound();
@@ -407,7 +427,8 @@ export async function listModeratedChanges(
 
 /** Fiche d'une cible (contenu, masquage, signalements sans identité, décisions). Journalisée par la RPC. */
 export async function getModerationTarget(input: ModerationTargetRef): Promise<ActionResult<TargetDetail>> {
-  const admin = await requireAdmin();
+  const admin = await authorize();
+  if (isFailure(admin)) return admin;
   const target = validTarget(input);
   if (!target) return notFound();
   const db = await getAdminClient();
@@ -424,7 +445,8 @@ export async function getModerationTarget(input: ModerationTargetRef): Promise<A
 
 /** Identité d'un signaleur, dépliée à la demande. Journalisée par la RPC (sans l'identité). */
 export async function revealReporterIdentity(reportId: string): Promise<ActionResult<ReporterIdentity>> {
-  const admin = await requireAdmin();
+  const admin = await authorize();
+  if (isFailure(admin)) return admin;
   if (typeof reportId !== 'string' || !UUID.test(reportId)) return notFound();
   const db = await getAdminClient();
   const { data, error } = await db.rpc('admin_moderation_reporter_identity', {
@@ -456,7 +478,8 @@ const FILE_NOT_FOUND_MESSAGE = 'Fichier introuvable : il a peut-être été supp
  * n'est jamais gardée : ouverte aussitôt par le navigateur.
  */
 export async function viewModerationFile(input: ViewModerationFileInput): Promise<ActionResult<ModerationFileUrl>> {
-  await requireAdmin();
+  const session = await authorize();
+  if (isFailure(session)) return session;
   const target = validTarget(input);
   if (!target) return notFound();
   const path = input?.path ?? null;
@@ -493,7 +516,8 @@ export async function viewModerationFile(input: ViewModerationFileInput): Promis
 
 /** « Vu » sur un contenu modifié après un masquage. Journalisée par la RPC (première fois). */
 export async function acknowledgeModeratedChange(moderatedContentId: string): Promise<ActionResult<AckModeratedChangeResult>> {
-  const admin = await requireAdmin();
+  const admin = await authorize();
+  if (isFailure(admin)) return admin;
   const refusal = await recentTotpRefusal();
   if (refusal) return refusal;
   if (typeof moderatedContentId !== 'string' || !UUID.test(moderatedContentId)) return notFound();
@@ -518,7 +542,8 @@ export async function acknowledgeModeratedChange(moderatedContentId: string): Pr
 
 /** Masquage conservatoire (fichiers mis en quarantaine). Journalisée par la RPC admin_provisional_hide. */
 export async function provisionalHide(input: ModerationTargetRef): Promise<ActionResult<ProvisionalHideResult>> {
-  await requireAdmin();
+  const session = await authorize();
+  if (isFailure(session)) return session;
   const refusal = await recentTotpRefusal();
   if (refusal) return refusal;
   const target = validTarget(input);
@@ -550,7 +575,8 @@ export async function provisionalHide(input: ModerationTargetRef): Promise<Actio
  * Journalisée par la RPC admin_decide_moderation.
  */
 export async function decideModeration(input: DecideModerationInput): Promise<ActionResult<DecideResult>> {
-  await requireAdmin();
+  const session = await authorize();
+  if (isFailure(session)) return session;
   const refusal = await recentTotpRefusal();
   if (refusal) return refusal;
   const target = validTarget(input);
@@ -618,7 +644,8 @@ export async function decideModeration(input: DecideModerationInput): Promise<Ac
  * par l'Edge Function (retry_moderation_files, écrit avant : sinon 503 audit-log-failed).
  */
 export async function retryHeldFiles(): Promise<ActionResult<RetryHeldFilesResult>> {
-  await requireAdmin();
+  const session = await authorize();
+  if (isFailure(session)) return session;
   const refusal = await recentTotpRefusal();
   if (refusal) return refusal;
   const result = await invokeEdgeFunction<Record<string, unknown>>(FUNCTION_NAME, { action: 'retryHeldFiles' });
