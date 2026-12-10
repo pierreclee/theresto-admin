@@ -63,6 +63,7 @@ const detail = (over: Partial<TargetDetail> = {}): TargetDetail => ({
   content: { text: 'Avis actuel' },
   changedSinceCapture: false,
   masking: null,
+  pendingFiles: [],
   reports: [{
     id: REPORT_ID, reason: 'defamation', family: 'illegal', priority: 'normal', explanation: 'Propos diffamatoires.',
     channel: 'app', createdAt: T0, status: 'open', decisionId: null, snapshot: { text: 'Avis signalé' },
@@ -239,7 +240,7 @@ describe('ContentModerationTargetDialog', () => {
       online: false,
       masking: {
         moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', provisional: true, hiddenAt: T0, decisionId: null,
-        heldFiles: [{ bucket: 'restaurant-images', path: 'restaurants/r/reviews/photo.jpg', heldPath: null, state: 'failed', attempts: 2 }],
+        heldFiles: [{ bucket: 'restaurant-images', path: 'restaurants/r/reviews/photo.jpg', heldPath: null, state: 'failed', attempts: 2, was: null }],
       },
     })));
     render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
@@ -252,7 +253,7 @@ describe('ContentModerationTargetDialog', () => {
   it('reprise visible pour un fichier à mettre en quarantaine, absente sans rien à reprendre', () => {
     const masking = (state: string) => ({
       moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', provisional: false, hiddenAt: T0, decisionId: null,
-      heldFiles: [{ bucket: 'dish-images', path: 'restaurants/r/a.jpg', heldPath: null, state, attempts: null }],
+      heldFiles: [{ bucket: 'dish-images', path: 'restaurants/r/a.jpg', heldPath: null, state, attempts: null, was: null }],
     });
     targetHook.mockReturnValue(loaded(detail({ online: false, masking: masking('pending') })));
     const { unmount } = render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
@@ -263,12 +264,9 @@ describe('ContentModerationTargetDialog', () => {
     expect(screen.queryByRole('button', { name: 'Reprendre fichiers et e-mails' })).toBeNull();
   });
 
-  it('reprise après un rejet (masquage levé) : bouton visible, reprise avec la fiche à relire', async () => {
-    retry.mockResolvedValue({});
+  it('décision récente sans fichier à traiter : pas de reprise sur la fiche', () => {
     targetHook.mockReturnValue(loaded(detail({
       openReportCount: 0,
-      reports: [{ ...detail().reports[0], status: 'decided', decisionId: 'dddddddd-2222-4333-8444-555555555555' }],
-      masking: null,
       decisions: [{
         decisionId: 'dddddddd-2222-4333-8444-555555555555', outcome: 'rejected', ground: null, groundDetail: null,
         statement: 'Après examen, le contenu reste en ligne.', sanction: 'none', provisionalHiddenAt: T0, targetGone: false,
@@ -276,6 +274,41 @@ describe('ContentModerationTargetDialog', () => {
       }],
     })));
     render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Reprendre fichiers et e-mails' })).toBeNull();
+    expect(screen.queryByTestId('moderation-pending-files')).toBeNull();
+  });
+
+  it('reprise après un rejet (masquage levé) : fichiers en attente affichés, reprise avec la fiche à relire', async () => {
+    retry.mockResolvedValue({});
+    targetHook.mockReturnValue(loaded(detail({
+      openReportCount: 0,
+      reports: [{ ...detail().reports[0], status: 'decided', decisionId: 'dddddddd-2222-4333-8444-555555555555' }],
+      masking: null,
+      pendingFiles: [
+        {
+          bucket: 'restaurant-images', path: 'restaurants/r/reviews/photo.jpg', heldPath: 'restaurant-images/restaurants/r/reviews/photo.jpg',
+          state: 'restore_pending', attempts: null, was: null, moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', liftedReason: 'rejected',
+        },
+        {
+          bucket: 'restaurant-images', path: 'restaurants/r/reviews/old.jpg', heldPath: null,
+          state: 'delete_pending', attempts: 1, was: 'held', moderatedContentId: 'ffffffff-2222-4333-8444-555555555555', liftedReason: 'erased',
+        },
+      ],
+      decisions: [{
+        decisionId: 'dddddddd-2222-4333-8444-555555555555', outcome: 'rejected', ground: null, groundDetail: null,
+        statement: 'Après examen, le contenu reste en ligne.', sanction: 'none', provisionalHiddenAt: T0, targetGone: false,
+        targetSide: 'client', decidedByEmail: 'admin@theresto.fr', createdAt: new Date().toISOString(), reportCount: 1,
+      }],
+    })));
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    const pending = within(screen.getByTestId('moderation-pending-files'));
+    expect(pending.getByText('photo.jpg')).toBeInTheDocument();
+    expect(pending.getByText('À remettre en place')).toBeInTheDocument();
+    expect(pending.getByText('Masquage conservatoire rejeté')).toBeInTheDocument();
+    expect(pending.getByText('À supprimer')).toBeInTheDocument();
+    expect(pending.getByText('Contenu effacé ou supprimé')).toBeInTheDocument();
+    // « Voir le fichier » pour le fichier à remettre en place, jamais pour celui à supprimer.
+    expect(pending.getAllByRole('button', { name: 'Voir le fichier' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Reprendre fichiers et e-mails' }));
     const modal = screen.getByRole('dialog', { name: 'Reprendre fichiers et e-mails' });
     fireEvent.change(within(modal).getByPlaceholderText('000000'), { target: { value: '123456' } });
@@ -410,8 +443,8 @@ describe('« Voir le fichier »', () => {
       masking: {
         moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', provisional: true, hiddenAt: T0, decisionId: null,
         heldFiles: [
-          { bucket: 'restaurant-images', path: 'restaurants/r/reviews/a.jpg', heldPath: 'restaurant-images/restaurants/r/reviews/a.jpg', state: 'held', attempts: null },
-          { bucket: 'restaurant-images', path: 'restaurants/r/reviews/b.jpg', heldPath: null, state: 'delete_pending', attempts: null },
+          { bucket: 'restaurant-images', path: 'restaurants/r/reviews/a.jpg', heldPath: 'restaurant-images/restaurants/r/reviews/a.jpg', state: 'held', attempts: null, was: null },
+          { bucket: 'restaurant-images', path: 'restaurants/r/reviews/b.jpg', heldPath: null, state: 'delete_pending', attempts: null, was: 'held' },
         ],
       },
     })));

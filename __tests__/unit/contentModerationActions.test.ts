@@ -283,6 +283,9 @@ describe('fiche et identité', () => {
     reports: [{ id: REPORT_ID, reason: 'defamation', family: 'illegal', priority: 'normal', explanation: 'Faux', channel: 'web',
       created_at: T0, status: 'open', decision_id: null, snapshot: { text: 'Texte' },
       reporter_email: 'NE-DOIT-PAS-SORTIR', reporter_name: 'NE-DOIT-PAS-SORTIR', reporter_user_id: 'NE-DOIT-PAS-SORTIR' }],
+    pending_files: [{ bucket: 'dish-images', path: 'restaurants/x/a.jpg', held_path: 'dish-images/restaurants/x/a.jpg',
+      state: 'delete_pending', attempts: 1, was: 'held', moderated_content_id: 'mc-old', lifted_reason: 'erased',
+      held_value: { image_url: 'NE-DOIT-PAS-SORTIR' } }],
     open_report_count: 1,
     expected_last_report_at: T0,
     expected_token: TOKEN,
@@ -299,7 +302,11 @@ describe('fiche et identité', () => {
       data: {
         expectedToken: TOKEN,
         authorUserId: 'u1',
-        masking: { moderatedContentId: MC_ID, provisional: true, heldFiles: [{ state: 'failed', attempts: 2 }] },
+        masking: { moderatedContentId: MC_ID, provisional: true, heldFiles: [{ state: 'failed', attempts: 2, was: null }] },
+        pendingFiles: [{
+          bucket: 'dish-images', path: 'restaurants/x/a.jpg', heldPath: 'dish-images/restaurants/x/a.jpg', state: 'delete_pending',
+          attempts: 1, was: 'held', moderatedContentId: 'mc-old', liftedReason: 'erased',
+        }],
         reports: [{ id: REPORT_ID, reason: 'defamation', channel: 'web' }],
       },
     });

@@ -29,7 +29,7 @@ import {
   moderationReference,
   reasonFamilyLabel,
   hasTargetFile,
-  hasUnsettledFiles,
+  liftedReasonLabel,
   reportReasonLabel,
   sanctionLabel,
   showFilesRetry,
@@ -300,7 +300,6 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
   const canDecide = !!detail && (detail.openReportCount > 0 || detail.masking?.provisional === true);
   const canHide = !!detail && detail.exists && !detail.masking;
   const canSanction = !!detail && (!!detail.authorUserId || canSuspendRestaurant(detail));
-  const unsettledFiles = hasUnsettledFiles(detail?.masking?.heldFiles);
   const canRetry = !!detail && showFilesRetry(detail);
   const capture = detail ? latestCapture(detail) : null;
 
@@ -374,13 +373,36 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
                   </Section>
                 )}
 
+                {detail.pendingFiles.length > 0 && (
+                  <Section title="Fichiers d’un masquage levé">
+                    <ul className="space-y-1.5 text-sm" data-testid="moderation-pending-files">
+                      {detail.pendingFiles.map((f) => (
+                        <li
+                          key={`${f.moderatedContentId}/${f.bucket}/${f.path}`}
+                          className="flex flex-wrap items-start justify-between gap-2"
+                        >
+                          <span className="min-w-0">
+                            <FileName file={f} />
+                            <span className="block text-xs text-gray-500">{liftedReasonLabel(f.liftedReason)}</span>
+                          </span>
+                          <span className="flex flex-wrap items-start justify-end gap-2">
+                            <Badge
+                              label={heldFileStateLabel(f.state)}
+                              variant={f.state === 'failed' ? 'error' : 'gray'}
+                              size="sm"
+                            />
+                            {canViewHeldFile(f) && <ContentModerationFileButton target={detail.target} path={f.path} />}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                )}
+
                 {canRetry && (
                   <Section title="Fichiers et e-mails">
                     <p className="text-xs text-gray-500">
-                      {unsettledFiles
-                        ? 'Des fichiers restent à traiter.'
-                        : 'Fichiers d’un masquage levé ou e-mails de décision éventuellement en attente.'}
-                      {' '}Repris automatiquement toutes les 10 minutes.
+                      Des fichiers restent à traiter. Repris automatiquement toutes les 10 minutes.
                     </p>
                     <button
                       type="button"

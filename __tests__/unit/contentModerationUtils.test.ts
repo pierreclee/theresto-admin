@@ -154,6 +154,7 @@ import {
   decisionToast,
   FILES_RETRY_NOTE,
   isProvisionalHideOverdue,
+  liftedReasonLabel,
   showFilesRetry,
   defaultGround,
   mainReportReason,
@@ -230,16 +231,22 @@ describe('reprise et retard', () => {
     expect(isProvisionalHideOverdue({ provisional: true, hiddenAt: null }, NOW)).toBe(false);
   });
 
-  it('reprise sur la fiche : fichiers à traiter, ou décision de moins de 30 jours', () => {
+  it('reprise sur la fiche : seulement un fichier non final (masquage actif ou levé)', () => {
     const file = (state: string) => ({ state });
     for (const state of ['pending', 'restore_pending', 'delete_pending', 'failed']) {
-      expect(showFilesRetry({ masking: { heldFiles: [file(state)] }, decisions: [] }, NOW)).toBe(true);
+      expect(showFilesRetry({ masking: { heldFiles: [file(state)] }, pendingFiles: [] })).toBe(true);
     }
-    expect(showFilesRetry({ masking: { heldFiles: [file('held')] }, decisions: [] }, NOW)).toBe(false);
-    expect(showFilesRetry({ masking: null, decisions: [] }, NOW)).toBe(false);
-    // Rejet : masquage levé, fichiers plus lus dans la fiche ; la décision récente suffit.
-    expect(showFilesRetry({ masking: null, decisions: [{ createdAt: hours(1) }] }, NOW)).toBe(true);
-    expect(showFilesRetry({ masking: null, decisions: [{ createdAt: hours(31 * 24) }] }, NOW)).toBe(false);
+    expect(showFilesRetry({ masking: { heldFiles: [file('held')] }, pendingFiles: [] })).toBe(false);
+    expect(showFilesRetry({ masking: null, pendingFiles: [] })).toBe(false);
+    // Rejet : masquage levé, fichier à remettre en place rendu par pending_files.
+    expect(showFilesRetry({ masking: null, pendingFiles: [file('restore_pending')] })).toBe(true);
+  });
+
+  it('motif de levée d un masquage', () => {
+    expect(liftedReasonLabel('rejected')).toBe('Masquage conservatoire rejeté');
+    expect(liftedReasonLabel('changed')).toBe('Contenu modifié par le restaurant');
+    expect(liftedReasonLabel('erased')).toBe('Contenu effacé ou supprimé');
+    expect(liftedReasonLabel('autre')).toBe('Masquage levé');
   });
 });
 

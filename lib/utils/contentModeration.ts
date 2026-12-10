@@ -5,6 +5,7 @@
 // compare la copie à une liste figée : un motif ajouté dans l'app s'ajoute ici.
 import type {
   HeldFileState,
+  LiftedReason,
   ModerationGround,
   ModerationOutcome,
   ModerationSanction,
@@ -400,23 +401,26 @@ export function hasUnsettledFiles(files: readonly { state: string }[] | null | u
   return (files ?? []).some((f) => UNSETTLED_FILE_STATES.includes(f.state));
 }
 
-/** E-mails de décision repris pendant 30 jours (moderation_notices_to_retry). */
-const NOTICE_RETRY_DAYS = 30;
-
 /**
- * « Reprendre fichiers et e-mails » sur la fiche : fichiers du masquage actif encore à traiter, ou
- * décision de moins de 30 jours (e-mails à reprendre ; après un rejet ou un effacement, la fiche
- * ne rend plus les fichiers du masquage levé, qui peuvent rester à remettre ou à supprimer).
+ * « Reprendre fichiers et e-mails » sur la fiche : seulement s'il reste un fichier non final, du
+ * masquage actif ou d'un masquage levé (`pending_files`, états non finaux par contrat). Les e-mails
+ * de décision non envoyés se reprennent depuis l'en-tête de /moderation (et automatiquement).
  */
-export function showFilesRetry(
-  detail: { masking: { heldFiles: readonly { state: string }[] } | null; decisions: readonly { createdAt: string }[] },
-  now: number = Date.now(),
-): boolean {
-  if (hasUnsettledFiles(detail.masking?.heldFiles)) return true;
-  return detail.decisions.some((d) => {
-    const at = Date.parse(d.createdAt);
-    return Number.isFinite(at) && now - at < NOTICE_RETRY_DAYS * 24 * 3600 * 1000;
-  });
+export function showFilesRetry(detail: {
+  masking: { heldFiles: readonly { state: string }[] } | null;
+  pendingFiles: readonly { state: string }[];
+}): boolean {
+  return hasUnsettledFiles(detail.masking?.heldFiles) || detail.pendingFiles.length > 0;
+}
+
+export const LIFTED_REASON_LABELS: Record<LiftedReason, string> = {
+  rejected: 'Masquage conservatoire rejeté',
+  changed: 'Contenu modifié par le restaurant',
+  erased: 'Contenu effacé ou supprimé',
+};
+
+export function liftedReasonLabel(reason: string): string {
+  return reason in LIFTED_REASON_LABELS ? LIFTED_REASON_LABELS[reason as LiftedReason] : 'Masquage levé';
 }
 
 /** Masquage conservatoire sans décision depuis plus de 72 h (« En retard » dans la file). */

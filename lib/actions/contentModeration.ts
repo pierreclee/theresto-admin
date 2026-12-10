@@ -44,6 +44,7 @@ import type {
   ModerationFileUrl,
   ModerationTargetRef,
   Page,
+  PendingFile,
   ProvisionalHideResult,
   QueueItem,
   ReporterIdentity,
@@ -213,6 +214,17 @@ function pickHeldFile(raw: unknown): HeldFile {
     heldPath: str(f.held_path),
     state: String(f.state ?? ''),
     attempts: f.attempts === undefined || f.attempts === null ? null : int(f.attempts),
+    was: str(f.was),
+  };
+}
+
+/** Fichier d'un masquage levé : champs du contrat seulement (jamais held_value). */
+function pickPendingFile(raw: unknown): PendingFile {
+  const f = object(raw) ?? {};
+  return {
+    ...pickHeldFile(f),
+    moderatedContentId: String(f.moderated_content_id ?? ''),
+    liftedReason: String(f.lifted_reason ?? ''),
   };
 }
 
@@ -291,6 +303,7 @@ function pickTargetDetail(raw: unknown, ref: ModerationTargetRef): TargetDetail 
     content: object(r.content),
     changedSinceCapture: typeof r.changed_since_capture === 'boolean' ? r.changed_since_capture : null,
     masking: pickMasking(r.masking),
+    pendingFiles: list(r.pending_files).map(pickPendingFile),
     reports: list(r.reports).map(pickReport),
     openReportCount: int(r.open_report_count),
     expectedLastReportAt: str(r.expected_last_report_at),

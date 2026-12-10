@@ -123,6 +123,20 @@ export interface HeldFile {
   heldPath: string | null;
   state: HeldFileState | string;
   attempts: number | null;
+  /** `delete_pending` : état précédent (où supprimer l'objet). */
+  was: string | null;
+}
+
+/** Motif de levée d'un masquage (moderated_contents.lifted_reason). */
+export type LiftedReason = 'rejected' | 'changed' | 'erased';
+
+/**
+ * Fichier encore à traiter d'un masquage LEVÉ de la cible (`pending_files` de la fiche) : états non
+ * finaux seulement (`pending`, `restore_pending`, `delete_pending`, `failed`), jamais held_value.
+ */
+export interface PendingFile extends HeldFile {
+  moderatedContentId: string;
+  liftedReason: LiftedReason | string;
 }
 
 export interface TargetMasking {
@@ -189,6 +203,8 @@ export interface TargetDetail {
   /** NULL sans signalement. */
   changedSinceCapture: boolean | null;
   masking: TargetMasking | null;
+  /** Fichiers encore à traiter des masquages levés (plus récent d'abord) ; [] sinon. */
+  pendingFiles: PendingFile[];
   reports: TargetReport[];
   openReportCount: number;
   /** Affichage seulement ; la décision se fait avec expectedToken. */

@@ -288,9 +288,10 @@ avec `components/users/ModerationModal.tsx`, modération des comptes).
   (liens de la cloche : `content_report`, `moderated_content_changed`, `provisional_hide_overdue`) et
   `?restaurant=<id>` (contenus d'un seul restaurant, « À revoir » compris). Bouton « Reprendre fichiers et
   e-mails » dans l'en-tête (action `retryHeldFiles`, TOTP) ; la reprise se fait aussi automatiquement.
-- **Fiche d'un contenu :** état actuel et capture prise au signalement, fichiers en quarantaine, « Reprendre
-  fichiers et e-mails » (fichiers encore à traiter, ou décision de moins de 30 jours : après un rejet, la
-  fiche ne rend plus les fichiers du masquage levé), contexte (restaurant, auteur, messages précédents d'une conversation), signalements (motif,
+- **Fiche d'un contenu :** état actuel et capture prise au signalement, fichiers en quarantaine, fichiers
+  encore à traiter d'un masquage levé (`pending_files` : état et motif de la levée, rejet, modification ou
+  effacement), « Reprendre fichiers et e-mails » seulement s'il reste un fichier non final (masquage actif ou
+  `pending_files` non vide ; les e-mails non envoyés se reprennent depuis l'en-tête), contexte (restaurant, auteur, messages précédents d'une conversation), signalements (motif,
   explication, canal, date) et décisions passées.
 - **Actions :** « Masquer à titre conservatoire » ; décision motivée « Rejeter », « Masquer » ou « Masquer et
   sanctionner » : fondement (contenu illicite ou règles de la plateforme) et précision, exposé des motifs
