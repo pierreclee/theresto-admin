@@ -130,8 +130,6 @@ export interface TargetMasking {
   provisional: boolean;
   hiddenAt: string;
   decisionId: string | null;
-  /** Valeurs retirées de la table d'origine (texte compris) : fiche seulement. */
-  heldValue: Record<string, unknown> | null;
   heldFiles: HeldFile[];
 }
 

@@ -210,6 +210,12 @@ describe('« À revoir »', () => {
       ['is', 'change_reviewed_at', null],
       ['range', 0, 24],
     ]));
+    // Levés depuis 30 jours au plus, comme la cloche ; pas de filtre de restaurant sans `restaurantId`.
+    const since = tableCalls.find((c) => c[0] === 'gt' && c[1] === 'lifted_at')!;
+    const days = (Date.now() - Date.parse(String(since[2]))) / (24 * 3600 * 1000);
+    expect(days).toBeGreaterThan(29.99);
+    expect(days).toBeLessThan(30.01);
+    expect(tableCalls.some((c) => c[0] === 'eq' && c[1] === 'restaurant_id')).toBe(false);
     expect(result).toEqual({
       ok: true,
       data: {
@@ -220,6 +226,15 @@ describe('« À revoir »', () => {
         }],
       },
     });
+  });
+
+  it('?restaurant=<id> : contenus de ce restaurant seul ; identifiant invalide refusé sans lecture', async () => {
+    tableResult = { data: [], error: null, count: 0 };
+    await listModeratedChanges({ page: 1, restaurantId: RID });
+    expect(tableCalls).toEqual(expect.arrayContaining([['eq', 'restaurant_id', RID]]));
+    tableCalls.length = 0;
+    await expect(listModeratedChanges({ page: 1, restaurantId: 'x' })).resolves.toMatchObject({ ok: false, code: 'not-found' });
+    expect(tableCalls).toHaveLength(0);
   });
 
   it('restaurant anonymisé : pas de nom ; erreur : message français', async () => {
@@ -272,6 +287,9 @@ describe('fiche et identité', () => {
       },
     });
     expect(JSON.stringify(result)).not.toContain('NE-DOIT-PAS-SORTIR');
+    // held_value (texte retiré) jamais repris dans la réponse.
+    expect(JSON.stringify(result)).not.toContain('is_hidden');
+    expect(result.ok && result.data.masking).not.toHaveProperty('heldValue');
   });
 
   it('clé d une photo de la fiche (URL) transmise ; cible invalide refusée sans appel', async () => {

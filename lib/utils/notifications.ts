@@ -47,9 +47,10 @@ export function notificationTitle(
     case 'ontime_contested':
       return `${n} ${plural(n, 'contestation OnTime à trancher', 'contestations OnTime à trancher')}`;
     case 'content_report':
+      // Agrégat par cible (une cible compte une fois, quel que soit son nombre de signalements).
       return item.subkind === 'urgent'
-        ? `${n} ${plural(n, 'signalement urgent', 'signalements urgents')}`
-        : `${n} ${plural(n, 'signalement à traiter', 'signalements à traiter')}`;
+        ? `${n} ${plural(n, 'contenu signalé (urgent)', 'contenus signalés (urgents)')}`
+        : `${n} ${plural(n, 'contenu signalé', 'contenus signalés')}`;
     case 'moderated_content_changed':
       return 'Contenu modifié après un masquage';
     case 'provisional_hide_overdue':

@@ -152,6 +152,9 @@ describe('validation de la saisie', () => {
 import {
   canSuspendRestaurant,
   decisionToast,
+  FILES_RETRY_NOTE,
+  isProvisionalHideOverdue,
+  showFilesRetry,
   defaultGround,
   mainReportReason,
   moderationTabFromParam,
@@ -164,9 +167,11 @@ describe('toasts des écritures', () => {
   const decided = { outcome: 'hidden', targetGone: false, filesDeferred: 0, filesFailed: 0, authorNotified: false, reportersNotified: 0 };
   it('décision : fichiers déplacés plus tard ou en échec, personnes prévenues', () => {
     expect(decisionToast(decided)).toBe('Décision enregistrée.');
-    expect(decisionToast({ ...decided, filesDeferred: 1 })).toBe('Décision enregistrée. 1 fichier sera déplacé plus tard.');
+    expect(decisionToast({ ...decided, filesDeferred: 1 })).toBe(`Décision enregistrée. 1 fichier en attente. ${FILES_RETRY_NOTE}`);
     expect(decisionToast({ ...decided, filesFailed: 2, authorNotified: true, reportersNotified: 3 }))
-      .toBe('Décision enregistrée. 2 fichiers en échec : utilisez « Réessayer » sur la fiche. Auteur prévenu. 3 signaleurs prévenus.');
+      .toBe(`Décision enregistrée. 2 fichiers en échec. ${FILES_RETRY_NOTE} Auteur prévenu. 3 signaleurs prévenus.`);
+    expect(FILES_RETRY_NOTE).toBe(
+      'Les fichiers seront repris automatiquement dans quelques minutes, ou utilisez « Reprendre » sur la page Modération.');
     expect(decisionToast({ ...decided, targetGone: true })).toMatch(/déjà supprimé/);
   });
   it('masquage conservatoire et reprise', () => {
@@ -174,6 +179,10 @@ describe('toasts des écritures', () => {
     expect(retryHeldFilesToast({ filesDone: 0, filesFailed: 0, filesDeferred: 0, noticesSent: 0 })).toBe('Rien à reprendre.');
     expect(retryHeldFilesToast({ filesDone: 2, filesFailed: 0, filesDeferred: 0, noticesSent: 1 }))
       .toBe('Reprise faite. 2 fichiers traités. 1 e-mail envoyé.');
+    expect(retryHeldFilesToast({ filesDone: 1, filesFailed: 1, filesDeferred: 2, noticesSent: 3 }))
+      .toBe(`Reprise faite. 1 fichier traité. 2 fichiers en attente. 1 fichier en échec. ${FILES_RETRY_NOTE} 3 e-mails envoyés.`);
+    expect(provisionalHideToast({ filesDeferred: 0, filesFailed: 1 }))
+      .toBe(`Contenu masqué à titre conservatoire. 1 fichier en échec. ${FILES_RETRY_NOTE}`);
   });
 });
 
@@ -205,5 +214,29 @@ describe('page et fiche', () => {
   it('libellé d’un texte de la fiche', () => {
     expect(targetLabel({ kind: 'restaurant_text', key: 'description' })).toBe('Texte de la fiche · Description');
     expect(targetLabel({ kind: 'review', key: '' })).toBe('Avis');
+  });
+});
+
+describe('reprise et retard', () => {
+  const NOW = Date.parse('2026-12-10T12:00:00Z');
+  const hours = (h: number) => new Date(NOW - h * 3600 * 1000).toISOString();
+
+  it('« En retard » : masquage conservatoire de plus de 72 h seulement', () => {
+    expect(isProvisionalHideOverdue({ provisional: true, hiddenAt: hours(73) }, NOW)).toBe(true);
+    expect(isProvisionalHideOverdue({ provisional: true, hiddenAt: hours(71) }, NOW)).toBe(false);
+    expect(isProvisionalHideOverdue({ provisional: false, hiddenAt: hours(100) }, NOW)).toBe(false);
+    expect(isProvisionalHideOverdue({ provisional: true, hiddenAt: null }, NOW)).toBe(false);
+  });
+
+  it('reprise sur la fiche : fichiers à traiter, ou décision de moins de 30 jours', () => {
+    const file = (state: string) => ({ state });
+    for (const state of ['pending', 'restore_pending', 'delete_pending', 'failed']) {
+      expect(showFilesRetry({ masking: { heldFiles: [file(state)] }, decisions: [] }, NOW)).toBe(true);
+    }
+    expect(showFilesRetry({ masking: { heldFiles: [file('held')] }, decisions: [] }, NOW)).toBe(false);
+    expect(showFilesRetry({ masking: null, decisions: [] }, NOW)).toBe(false);
+    // Rejet : masquage levé, fichiers plus lus dans la fiche ; la décision récente suffit.
+    expect(showFilesRetry({ masking: null, decisions: [{ createdAt: hours(1) }] }, NOW)).toBe(true);
+    expect(showFilesRetry({ masking: null, decisions: [{ createdAt: hours(31 * 24) }] }, NOW)).toBe(false);
   });
 });

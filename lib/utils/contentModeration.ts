@@ -16,6 +16,12 @@ import type {
 /** Taille d'une page des onglets (admin_moderation_queue, « À revoir »). */
 export const MODERATION_PAGE_SIZE = 25;
 
+/** « À revoir » : masquages levés par une modification depuis ce nombre de jours au plus (comme la cloche). */
+export const MODERATED_CHANGES_DAYS = 30;
+
+/** Délai de décision après un masquage conservatoire (cloche provisional_hide_overdue). */
+export const PROVISIONAL_HIDE_DECISION_HOURS = 72;
+
 /** Bornes de la saisie d'une décision (mêmes que admin_decide_moderation). */
 export const STATEMENT_MIN_LENGTH = 10;
 export const STATEMENT_MAX_LENGTH = 4000;
@@ -269,11 +275,16 @@ export const REPORTER_NAME_WARNING = 'Ne nommez jamais la personne qui a signal�
 
 const files = (n: number) => (n > 1 ? `${n} fichiers` : '1 fichier');
 
-/** Complément commun : fichiers déplacés plus tard ou en échec. */
+/** Phrase ajoutée quand des fichiers restent à traiter (reprise automatique toutes les 10 minutes). */
+export const FILES_RETRY_NOTE =
+  'Les fichiers seront repris automatiquement dans quelques minutes, ou utilisez « Reprendre » sur la page Modération.';
+
+/** Complément commun : fichiers laissés en attente ou en échec, puis la reprise automatique. */
 function filesNote(deferred: number, failed: number): string {
   const parts: string[] = [];
-  if (deferred > 0) parts.push(`${files(deferred)} ${deferred > 1 ? 'seront déplacés' : 'sera déplacé'} plus tard.`);
-  if (failed > 0) parts.push(`${files(failed)} en échec : utilisez « Réessayer » sur la fiche.`);
+  if (deferred > 0) parts.push(`${files(deferred)} en attente.`);
+  if (failed > 0) parts.push(`${files(failed)} en échec.`);
+  if (parts.length > 0) parts.push(FILES_RETRY_NOTE);
   return parts.join(' ');
 }
 
@@ -353,6 +364,42 @@ export function defaultGround(reason: string | null): ModerationGround {
  */
 export function canSuspendRestaurant(detail: { side: string | null; restaurant: { id: string } | null }): boolean {
   return detail.side === 'restaurant' && !!detail.restaurant?.id;
+}
+
+/** États d'un fichier encore à traiter (quarantaine, remise en place, suppression, échec). */
+export const UNSETTLED_FILE_STATES: readonly string[] = ['pending', 'restore_pending', 'delete_pending', 'failed'];
+
+export function hasUnsettledFiles(files: readonly { state: string }[] | null | undefined): boolean {
+  return (files ?? []).some((f) => UNSETTLED_FILE_STATES.includes(f.state));
+}
+
+/** E-mails de décision repris pendant 30 jours (moderation_notices_to_retry). */
+const NOTICE_RETRY_DAYS = 30;
+
+/**
+ * « Reprendre fichiers et e-mails » sur la fiche : fichiers du masquage actif encore à traiter, ou
+ * décision de moins de 30 jours (e-mails à reprendre ; après un rejet ou un effacement, la fiche
+ * ne rend plus les fichiers du masquage levé, qui peuvent rester à remettre ou à supprimer).
+ */
+export function showFilesRetry(
+  detail: { masking: { heldFiles: readonly { state: string }[] } | null; decisions: readonly { createdAt: string }[] },
+  now: number = Date.now(),
+): boolean {
+  if (hasUnsettledFiles(detail.masking?.heldFiles)) return true;
+  return detail.decisions.some((d) => {
+    const at = Date.parse(d.createdAt);
+    return Number.isFinite(at) && now - at < NOTICE_RETRY_DAYS * 24 * 3600 * 1000;
+  });
+}
+
+/** Masquage conservatoire sans décision depuis plus de 72 h (« En retard » dans la file). */
+export function isProvisionalHideOverdue(
+  item: { provisional: boolean; hiddenAt: string | null },
+  now: number = Date.now(),
+): boolean {
+  if (!item.provisional || !item.hiddenAt) return false;
+  const at = Date.parse(item.hiddenAt);
+  return Number.isFinite(at) && now - at > PROVISIONAL_HIDE_DECISION_HOURS * 3600 * 1000;
 }
 
 /** Libellé d'une cible : type, et champ pour un texte de la fiche (« Texte de la fiche · Description »). */

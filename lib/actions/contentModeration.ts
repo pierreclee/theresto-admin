@@ -23,6 +23,7 @@ import { invokeEdgeFunction, type ActionResult } from '@/lib/supabase/invokeFunc
 import { ADMIN_LOG_FAILED_MESSAGE } from '@/lib/audit/messages';
 import { hasRecentTotp, MFA_REQUIRED_CODE, RECENT_MFA_REQUIRED_MESSAGE } from '@/lib/utils/recentMfa';
 import {
+  MODERATED_CHANGES_DAYS,
   MODERATION_PAGE_SIZE,
   SANCTIONS,
   TARGET_KEY_MAX_LENGTH,
@@ -219,7 +220,7 @@ function pickMasking(raw: unknown): TargetMasking | null {
     provisional: m.provisional === true,
     hiddenAt: String(m.hidden_at ?? ''),
     decisionId: str(m.decision_id),
-    heldValue: object(m.held_value),
+    // held_value (texte retiré) jamais repris : le contenu masqué est déjà dans `content`.
     heldFiles: list(m.held_files).map(pickHeldFile),
   };
 }
@@ -334,15 +335,22 @@ export async function listModerationQueue(input: ModerationQueueInput): Promise<
 
 /**
  * Onglet « À revoir » : masquages levés par une modification du restaurant
- * (lifted_reason = 'changed') pas encore vus, plus récents d'abord. Identifiants et dates
- * seulement (jamais held_value) ; ancienne et nouvelle valeur : getModerationTarget (journalisée).
+ * (lifted_reason = 'changed') depuis 30 jours au plus (même borne que la cloche,
+ * MODERATED_CHANGES_DAYS) pas encore vus, plus récents d'abord ; `restaurantId` : un restaurant
+ * seul. Identifiants et dates seulement (jamais held_value) ; ancienne et nouvelle valeur :
+ * getModerationTarget (journalisée).
  */
-export async function listModeratedChanges(input: { page: number }): Promise<ActionResult<Page<ModeratedChangeItem>>> {
+export async function listModeratedChanges(
+  input: { page: number; restaurantId?: string | null },
+): Promise<ActionResult<Page<ModeratedChangeItem>>> {
   await requireAdmin();
   const page = Number.isInteger(input?.page) && input.page >= 1 ? input.page : 1;
+  const restaurantId = input?.restaurantId ?? null;
+  if (restaurantId !== null && (typeof restaurantId !== 'string' || !UUID.test(restaurantId))) return notFound();
   const from = (page - 1) * MODERATION_PAGE_SIZE;
+  const since = new Date(Date.now() - MODERATED_CHANGES_DAYS * 24 * 3600 * 1000).toISOString();
   const db = await getAdminClient();
-  const { data, error, count } = await db
+  let query = db
     .from('moderated_contents')
     .select(
       'id, target_kind, target_id, target_key, restaurant_id, provisional, decision_id, hidden_at, lifted_at, '
@@ -351,6 +359,9 @@ export async function listModeratedChanges(input: { page: number }): Promise<Act
     )
     .eq('lifted_reason', 'changed')
     .is('change_reviewed_at', null)
+    .gt('lifted_at', since);
+  if (restaurantId) query = query.eq('restaurant_id', restaurantId);
+  const { data, error, count } = await query
     .order('lifted_at', { ascending: false })
     .order('id', { ascending: true })
     .range(from, from + MODERATION_PAGE_SIZE - 1);
