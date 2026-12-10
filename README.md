@@ -297,6 +297,13 @@ avec `components/users/ModerationModal.tsx`, modération des comptes).
   bannissement du compte auteur, désactivés sans compte auteur ; suspension du restaurant pour son propre
   contenu), case « J'ai vérifié le contenu et les signalements ». Un nouveau signalement arrivé pendant la
   décision la refuse (conflit) : la fiche est rechargée.
+- **Voir un fichier :** bouton « Voir le fichier » sur la fiche, pour chaque fichier mis de côté (sauf ceux à
+  supprimer ou supprimés) et pour le contenu actuel d'une photo (avis, plat, fiche) ou d'une pièce jointe ; à
+  la place du lien vers l'adresse publique. Action `viewFile` de l'Edge Function `content-moderation`
+  (Server Action `viewModerationFile`, session de l'admin sans TOTP de 5 minutes), journalisée par la base
+  (`admin_moderation_file`, `view_moderation_file`, sans le chemin) : une URL signée de 60 s demandée au clic,
+  ouverte aussitôt dans un nouvel onglet (`noopener,noreferrer`), jamais affichée, gardée en cache ni
+  prévisualisée ; un rappel « lien valable 60 s » s'affiche. Sans fichier : « Fichier introuvable ».
 - **Lectures journalisées :** la fiche (`admin_moderation_target`) n'est jamais gardée en cache ni relue
   d'elle-même : après une écriture, elle est seulement marquée périmée, et relue une fois après un masquage
   conservatoire, une reprise depuis la fiche ou un conflit.

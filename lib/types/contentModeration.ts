@@ -249,6 +249,20 @@ export interface RetryHeldFilesResult {
   noticesSent: number;
 }
 
+/**
+ * Fichier d'une cible à voir (action `viewFile`) : `path` = chemin d'origine d'un fichier mis de
+ * côté (`HeldFile.path`) ; absent : premier fichier mis de côté, sinon fichier actuel du contenu.
+ */
+export interface ViewModerationFileInput extends ModerationTargetRef {
+  path?: string | null;
+}
+
+/** URL signée de 60 s (journalisée par la base) : ouverte aussitôt, jamais gardée ni partagée. */
+export interface ModerationFileUrl {
+  url: string;
+  expiresIn: number;
+}
+
 export interface AckModeratedChangeResult {
   moderatedContentId: string;
   changeReviewedAt: string | null;

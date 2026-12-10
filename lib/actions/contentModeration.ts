@@ -41,6 +41,7 @@ import type {
   ModeratedChangeItem,
   ModerationQueueInput,
   ModerationQueuePage,
+  ModerationFileUrl,
   ModerationTargetRef,
   Page,
   ProvisionalHideResult,
@@ -51,10 +52,13 @@ import type {
   TargetDetail,
   TargetMasking,
   TargetReport,
+  ViewModerationFileInput,
 } from '@/lib/types/contentModeration';
 
 const FUNCTION_NAME = 'content-moderation';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Chemin d'origine d'un fichier (held_files.path) : mêmes bornes que admin_moderation_file. */
+const FILE_PATH_MAX_LENGTH = 1024;
 /** expected_token : `<date UTC à la microseconde>:<nombre>` ou 'none:0' ; 100 caractères au plus (Edge Function). */
 const TOKEN_MAX_LENGTH = 100;
 
@@ -422,6 +426,49 @@ export async function revealReporterIdentity(reportId: string): Promise<ActionRe
       channel: String(r.channel ?? ''),
     },
   };
+}
+
+const FILE_NOT_FOUND_MESSAGE = 'Fichier introuvable : il a peut-être été supprimé ou déplacé. Rechargez la fiche.';
+
+/**
+ * « Voir le fichier » : URL signée de 60 s d'un fichier de la cible (action `viewFile` de l'Edge
+ * Function content-moderation ; session de l'admin, pas de TOTP : lecture). `path` : chemin
+ * d'origine d'un fichier mis de côté ; absent : premier fichier mis de côté, sinon fichier actuel.
+ * Journalisée par la base (admin_moderation_file, view_moderation_file, sans le chemin). L'URL
+ * n'est jamais gardée : ouverte aussitôt par le navigateur.
+ */
+export async function viewModerationFile(input: ViewModerationFileInput): Promise<ActionResult<ModerationFileUrl>> {
+  await requireAdmin();
+  const target = validTarget(input);
+  if (!target) return notFound();
+  const path = input?.path ?? null;
+  if (path !== null && (
+    typeof path !== 'string' || !path || path.length > FILE_PATH_MAX_LENGTH || path.startsWith('/') || path.includes('..')
+  )) {
+    return invalid('Chemin de fichier invalide.');
+  }
+  const result = await invokeEdgeFunction<Record<string, unknown>>(FUNCTION_NAME, {
+    action: 'viewFile',
+    targetKind: target.kind,
+    targetId: target.id,
+    targetKey: target.key,
+    ...(path !== null ? { path } : {}),
+  });
+  if (!result.ok) {
+    if (result.code === 'not-found') return { ok: false, code: 'not-found', error: FILE_NOT_FOUND_MESSAGE };
+    if (result.code === 'permission-denied') {
+      return { ok: false, code: 'permission-denied', error: "Accès refusé : session d'administration requise." };
+    }
+    return functionFailure(result, "Impossible d'ouvrir ce fichier. Réessayez.");
+  }
+  const d = object(result.data) ?? {};
+  const url = str(d.url);
+  if (!url || !/^https:\/\//i.test(url)) {
+    console.error('[moderation] URL de fichier inattendue');
+    return { ok: false, code: 'internal', error: "Impossible d'ouvrir ce fichier. Réessayez." };
+  }
+  const expiresIn = int(d.expiresIn);
+  return { ok: true, data: { url, expiresIn: expiresIn > 0 ? expiresIn : 60 } };
 }
 
 // ─── Écritures (TOTP de moins de 5 minutes) ─────────────────────────────────

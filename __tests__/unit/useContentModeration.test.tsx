@@ -8,6 +8,7 @@ import {
   listModerationQueue,
   provisionalHide,
   retryHeldFiles,
+  viewModerationFile,
 } from '@/lib/actions/contentModeration';
 import {
   useAcknowledgeModeratedChange,
@@ -16,6 +17,7 @@ import {
   useModerationTarget,
   useProvisionalHide,
   useRetryHeldFiles,
+  useViewModerationFile,
 } from '@/lib/hooks/useContentModeration';
 import type { DecideModerationInput, ModerationTargetRef } from '@/lib/types/contentModeration';
 
@@ -31,6 +33,7 @@ jest.mock('@/lib/actions/contentModeration', () => ({
   provisionalHide: jest.fn(),
   retryHeldFiles: jest.fn(),
   revealReporterIdentity: jest.fn(),
+  viewModerationFile: jest.fn(),
 }));
 jest.mock('@/lib/auth/verifyTotp', () => ({ verifyTotpCode: jest.fn() }));
 jest.mock('@/components/shared/Toaster', () => ({ useToast: () => jest.fn() }));
@@ -41,6 +44,7 @@ const decide = decideModeration as jest.Mock;
 const hide = provisionalHide as jest.Mock;
 const retry = retryHeldFiles as jest.Mock;
 const ack = acknowledgeModeratedChange as jest.Mock;
+const viewFile = viewModerationFile as jest.Mock;
 
 const target: ModerationTargetRef = { kind: 'review', id: 'aaaaaaaa-2222-4333-8444-555555555555', key: '' };
 const decision: DecideModerationInput = {
@@ -60,6 +64,7 @@ function setup() {
     hide: useProvisionalHide(),
     retry: useRetryHeldFiles(),
     ack: useAcknowledgeModeratedChange(),
+    file: useViewModerationFile(),
   }), { wrapper });
   return { client, ...view };
 }
@@ -148,5 +153,32 @@ describe('fiche relue après une écriture', () => {
     unmount();
     await waitFor(() =>
       expect(client.getQueryCache().findAll({ queryKey: ['contentModeration', 'target'] })).toHaveLength(0));
+  });
+
+  it('« Voir le fichier » : un appel par clic, aucune relecture de la fiche, rien gardé après', async () => {
+    const SIGNED = 'https://x.supabase.co/storage/v1/object/sign/moderation-held/a.jpg?token=t';
+    viewFile.mockResolvedValue({ ok: true, data: { url: SIGNED, expiresIn: 60 } });
+    const { client, result, unmount } = setup();
+    await waitFor(() => expect(getTarget).toHaveBeenCalledTimes(1));
+    const input = { ...target, kind: 'review_photo' as const, path: 'restaurants/r/reviews/a.jpg' };
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        await expect(result.current.file.mutateAsync(input)).resolves.toEqual({ url: SIGNED, expiresIn: 60 });
+      });
+    }
+    expect(viewFile).toHaveBeenCalledTimes(2);
+    expect(viewFile).toHaveBeenCalledWith(input);
+    expect(getTarget).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain(SIGNED);
+    unmount();
+    await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
+  });
+
+  it('« Voir le fichier » refusé : erreur lisible', async () => {
+    viewFile.mockResolvedValue({ ok: false, code: 'not-found', error: 'Fichier introuvable.' });
+    const { result } = setup();
+    await act(async () => {
+      await expect(result.current.file.mutateAsync({ ...target })).rejects.toMatchObject({ message: 'Fichier introuvable.' });
+    });
   });
 });

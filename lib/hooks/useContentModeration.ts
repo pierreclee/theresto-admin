@@ -10,6 +10,7 @@ import {
   provisionalHide,
   retryHeldFiles,
   revealReporterIdentity,
+  viewModerationFile,
 } from '@/lib/actions/contentModeration';
 import { ActionError, unwrapAction, type ActionOutcome } from '@/lib/api/actionResult';
 import { verifyTotpCode } from '@/lib/auth/verifyTotp';
@@ -19,7 +20,13 @@ import {
   provisionalHideToast,
   retryHeldFilesToast,
 } from '@/lib/utils/contentModeration';
-import type { ModerationQueueTab, RetryHeldFilesResult, ModerationTargetRef, TargetKind } from '@/lib/types/contentModeration';
+import type {
+  ModerationQueueTab,
+  ModerationTargetRef,
+  RetryHeldFilesResult,
+  TargetKind,
+  ViewModerationFileInput,
+} from '@/lib/types/contentModeration';
 
 // Modération des contenus (DSA), lot 2b. Lectures par les actions de lib/actions/contentModeration.ts ;
 // la fiche et l'identité d'un signaleur sont journalisées par leur RPC à chaque appel : jamais de
@@ -116,6 +123,18 @@ export function useRevealReporterIdentity() {
     gcTime: 0,
     mutationFn: (reportId: string) =>
       unwrapAction(revealReporterIdentity(reportId)).catch(readFailure),
+  });
+}
+
+/**
+ * « Voir le fichier » : URL signée de 60 s, un appel par clic (journalisé par la base), jamais
+ * gardée en cache (gcTime 0) ni relue d'elle-même.
+ */
+export function useViewModerationFile() {
+  return useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: (input: ViewModerationFileInput) => unwrapAction(viewModerationFile(input)).catch(readFailure),
   });
 }
 

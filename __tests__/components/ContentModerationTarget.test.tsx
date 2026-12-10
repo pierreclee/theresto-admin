@@ -15,6 +15,7 @@ const provisional = jest.fn();
 const acknowledge = jest.fn();
 const changesHook = jest.fn();
 const toast = jest.fn();
+const viewFile = jest.fn();
 
 jest.mock('next/link', () => ({
   __esModule: true,
@@ -34,12 +35,14 @@ jest.mock('@/lib/hooks/useContentModeration', () => {
     useDecideModeration: () => ({ mutateAsync: decide }),
     useProvisionalHide: () => ({ mutateAsync: provisional }),
     useRetryHeldFiles: () => ({ mutateAsync: retry }),
+    useViewModerationFile: () => ({ mutateAsync: viewFile, isPending: false, reset: jest.fn() }),
     useAcknowledgeModeratedChange: () => ({ mutateAsync: acknowledge }),
     useModeratedChanges: (page: number, restaurantId: string | null) => changesHook(page, restaurantId),
   };
 });
 
 import { ContentModerationWriteError } from '@/lib/hooks/useContentModeration';
+import { ActionError } from '@/lib/api/actionResult';
 import { ContentModerationTargetDialog } from '@/components/moderation/ContentModerationTargetDialog';
 import { ContentModerationReviewList } from '@/components/moderation/ContentModerationReviewList';
 
@@ -85,7 +88,7 @@ async function fillAndSubmit(label: string) {
 }
 
 beforeEach(() => {
-  for (const f of [targetHook, retry, reveal, decide, provisional, acknowledge, changesHook, toast]) f.mockReset();
+  for (const f of [targetHook, retry, reveal, decide, provisional, acknowledge, changesHook, toast, viewFile]) f.mockReset();
   targetHook.mockReturnValue(loaded(detail()));
 });
 
@@ -352,6 +355,86 @@ describe('ContentModerationTargetDialog', () => {
     render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Masquer' }));
     expect(effect()).toMatch(/le contenu a déjà été supprimé : la décision sera enregistrée/i);
+  });
+});
+
+describe('« Voir le fichier »', () => {
+  const SIGNED = 'https://x.supabase.co/storage/v1/object/sign/moderation-held/a.jpg?token=t';
+  const PUBLIC = 'https://x.supabase.co/storage/v1/object/public/restaurant-images/restaurants/r/reviews/a.jpg';
+  const photo = { kind: 'review_photo' as const, id: REVIEW_ID, key: '' };
+  let openSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+  });
+  afterEach(() => openSpy.mockRestore());
+
+  it('photo actuelle : bouton au lieu du lien public, URL signée ouverte seulement au clic', async () => {
+    viewFile.mockResolvedValue({ url: SIGNED, expiresIn: 60 });
+    targetHook.mockReturnValue(loaded(detail({ target: photo, content: { image_url: PUBLIC } })));
+    render(<ContentModerationTargetDialog target={photo} onClose={jest.fn()} />);
+    expect(screen.queryByRole('link', { name: 'ouvrir' })).toBeNull();
+    expect(viewFile).not.toHaveBeenCalled();
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(document.querySelector('img')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Voir le fichier' }));
+    });
+    expect(viewFile).toHaveBeenCalledWith({ ...photo, path: null });
+    expect(openSpy).toHaveBeenCalledWith(SIGNED, '_blank', 'noopener,noreferrer');
+    expect(screen.getByRole('status')).toHaveTextContent('lien valable 60 s');
+    // L'URL signée n'est jamais affichée.
+    expect(document.body.innerHTML).not.toContain(SIGNED);
+  });
+
+  it('pièce jointe d’un message : bouton ; avis entier : lien public gardé, pas de bouton', () => {
+    const message = { kind: 'message' as const, id: REVIEW_ID, key: '' };
+    targetHook.mockReturnValue(loaded(detail({ target: message, content: { text: 'Bonjour', attachment_url: 'chat_attachments/c/a.pdf' } })));
+    const { unmount } = render(<ContentModerationTargetDialog target={message} onClose={jest.fn()} />);
+    expect(screen.getByText('Pièce jointe (fichier privé)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Voir le fichier' })).toBeInTheDocument();
+    unmount();
+    targetHook.mockReturnValue(loaded(detail({ content: { text: 'Avis', image_url: PUBLIC } })));
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Voir le fichier' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'ouvrir' })).toHaveAttribute('href', PUBLIC);
+  });
+
+  it('fichiers en quarantaine : un bouton par fichier visible, avec son chemin ; jamais pour une suppression', async () => {
+    viewFile.mockResolvedValue({ url: SIGNED, expiresIn: 60 });
+    targetHook.mockReturnValue(loaded(detail({
+      target: photo,
+      online: false,
+      content: null,
+      masking: {
+        moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', provisional: true, hiddenAt: T0, decisionId: null,
+        heldFiles: [
+          { bucket: 'restaurant-images', path: 'restaurants/r/reviews/a.jpg', heldPath: 'restaurant-images/restaurants/r/reviews/a.jpg', state: 'held', attempts: null },
+          { bucket: 'restaurant-images', path: 'restaurants/r/reviews/b.jpg', heldPath: null, state: 'delete_pending', attempts: null },
+        ],
+      },
+    })));
+    render(<ContentModerationTargetDialog target={photo} onClose={jest.fn()} />);
+    const buttons = screen.getAllByRole('button', { name: 'Voir le fichier' });
+    expect(buttons).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(buttons[0]);
+    });
+    expect(viewFile).toHaveBeenCalledWith({ ...photo, path: 'restaurants/r/reviews/a.jpg' });
+    expect(openSpy).toHaveBeenCalledWith(SIGNED, '_blank', 'noopener,noreferrer');
+  });
+
+  it('sans fichier : message, rien n’est ouvert', async () => {
+    // Refus de l'action rendu par le hook (unwrapAction).
+    viewFile.mockRejectedValue(new ActionError('Fichier introuvable : il a peut-être été supprimé ou déplacé. Rechargez la fiche.', 'not-found'));
+    targetHook.mockReturnValue(loaded(detail({ target: photo, content: { image_url: PUBLIC } })));
+    render(<ContentModerationTargetDialog target={photo} onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Voir le fichier' }));
+    });
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Fichier introuvable/);
   });
 });
 

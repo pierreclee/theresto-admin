@@ -17,6 +17,7 @@ import {
   useProvisionalHide,
   useRetryHeldFiles,
   useRevealReporterIdentity,
+  useViewModerationFile,
 } from '@/lib/hooks/useContentModeration';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { formatInstant } from '@/lib/utils/restaurantAlerts';
@@ -27,6 +28,7 @@ import {
   heldFileStateLabel,
   moderationReference,
   reasonFamilyLabel,
+  hasTargetFile,
   hasUnsettledFiles,
   reportReasonLabel,
   sanctionLabel,
@@ -34,6 +36,7 @@ import {
   targetLabel,
 } from '@/lib/utils/contentModeration';
 import type {
+  HeldFile,
   ModerationTargetRef,
   ReporterIdentity,
   TargetDetail,
@@ -58,10 +61,19 @@ const isHttpUrl = (v: unknown): v is string => typeof v === 'string' && /^https:
 
 /**
  * Valeur d'un contenu ou d'une capture (clés `name`, `text`, `image_url`, `attachment_url`…).
- * Jamais un identifiant de compte (author_user_id, sender_id). Une image n'est pas chargée :
- * lien seulement (une photo en quarantaine n'est plus à son adresse publique).
+ * Jamais un identifiant de compte (author_user_id, sender_id). Une image n'est jamais chargée :
+ * `fileAction` (« Voir le fichier », URL signée journalisée) pour le contenu actuel ; sinon un
+ * lien vers l'adresse publique (une photo en quarantaine n'y est plus).
  */
-export function ContentModerationValue({ value, empty }: { value: Record<string, unknown> | null; empty: string }) {
+export function ContentModerationValue({
+  value,
+  empty,
+  fileAction,
+}: {
+  value: Record<string, unknown> | null;
+  empty: string;
+  fileAction?: React.ReactNode;
+}) {
   if (!value) return <p className="text-sm text-gray-400">{empty}</p>;
   const texts = TEXT_KEYS.filter(({ key }) => typeof value[key] === 'string' && (value[key] as string).trim());
   const image = value.image_url;
@@ -78,20 +90,92 @@ export function ContentModerationValue({ value, empty }: { value: Record<string,
         </div>
       ))}
       {typeof image === 'string' && image && (
-        <p className="text-sm break-all">
-          Image :{' '}
-          {isHttpUrl(image) ? (
-            <a href={image} target="_blank" rel="noopener noreferrer nofollow" className="text-[#FF6B35] hover:underline">
-              ouvrir
-            </a>
-          ) : (
-            <span className="text-gray-600">{image}</span>
-          )}
-        </p>
+        fileAction ? (
+          <div className="flex flex-wrap items-start justify-between gap-2 text-sm">
+            <span className="text-gray-600">Image</span>
+            {fileAction}
+          </div>
+        ) : (
+          <p className="text-sm break-all">
+            Image :{' '}
+            {isHttpUrl(image) ? (
+              <a href={image} target="_blank" rel="noopener noreferrer nofollow" className="text-[#FF6B35] hover:underline">
+                ouvrir
+              </a>
+            ) : (
+              <span className="text-gray-600">{image}</span>
+            )}
+          </p>
+        )
       )}
-      {typeof attachment === 'string' && attachment && <p className="text-sm text-gray-600">Pièce jointe (fichier privé)</p>}
+      {typeof attachment === 'string' && attachment && (
+        <div className="flex flex-wrap items-start justify-between gap-2 text-sm">
+          <span className="text-gray-600">Pièce jointe (fichier privé)</span>
+          {fileAction}
+        </div>
+      )}
     </div>
   );
+}
+
+/** États d'un fichier mis de côté qui ne se voient plus (suppression demandée ou faite). */
+const UNVIEWABLE_FILE_STATES: readonly string[] = ['delete_pending', 'deleted'];
+
+export const canViewHeldFile = (file: { state: string }) => !UNVIEWABLE_FILE_STATES.includes(file.state);
+
+/** Rappel affiché après l'ouverture : l'URL signée ne vaut que 60 s. */
+export const FILE_LINK_NOTE = (seconds: number) =>
+  `Ouvert dans un nouvel onglet (lien valable ${seconds} s). Rien ne s'ouvre ? Autorisez les fenêtres de ce site puis cliquez de nouveau.`;
+
+/**
+ * « Voir le fichier » : URL signée de 60 s demandée au clic (journalisée par la base), ouverte
+ * aussitôt dans un nouvel onglet, jamais affichée ni gardée (mutation remise à zéro ; aucun aperçu).
+ */
+export function ContentModerationFileButton({ target, path }: { target: ModerationTargetRef; path?: string | null }) {
+  const view = useViewModerationFile();
+  const [opened, setOpened] = useState<number | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (opened === null) return;
+    const timer = setTimeout(() => setOpened(null), opened * 1000);
+    return () => clearTimeout(timer);
+  }, [opened]);
+
+  const open = async () => {
+    setError('');
+    setOpened(null);
+    try {
+      const file = await view.mutateAsync({ kind: target.kind, id: target.id, key: target.key, path: path ?? null });
+      window.open(file.url, '_blank', 'noopener,noreferrer');
+      setOpened(file.expiresIn);
+    } catch (e) {
+      setError(actionErrorMessage(e, "Impossible d'ouvrir ce fichier."));
+    } finally {
+      // URL signée retirée de l'état de la mutation.
+      view.reset();
+    }
+  };
+
+  return (
+    <span className="inline-flex flex-col items-end gap-1 max-w-full">
+      <button
+        type="button"
+        onClick={open}
+        disabled={view.isPending}
+        title="Lien signé valable 60 s, ouvert dans un nouvel onglet"
+        className="flex-shrink-0 px-2.5 py-1 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:text-[#FF6B35] hover:border-[#FF6B35]/30 disabled:opacity-50"
+      >
+        {view.isPending ? 'Ouverture…' : 'Voir le fichier'}
+      </button>
+      {opened !== null && <span role="status" className="text-xs text-gray-500 text-right">{FILE_LINK_NOTE(opened)}</span>}
+      {error && <span role="alert" className="text-xs text-red-600 text-right">{error}</span>}
+    </span>
+  );
+}
+
+function FileName({ file }: { file: HeldFile }) {
+  return <span className="text-gray-700 break-all min-w-0">{file.path.split('/').pop() || file.path}</span>;
 }
 
 /** Capture du signalement le plus récent (prise par la base au signalement). */
@@ -261,7 +345,13 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <Section title={detail.masking ? 'Contenu masqué (valeur mise de côté)' : 'Contenu actuel'}>
-                    <ContentModerationValue value={detail.content} empty="Contenu indisponible." />
+                    <ContentModerationValue
+                      value={detail.content}
+                      empty="Contenu indisponible."
+                      fileAction={hasTargetFile(detail.target.kind)
+                        ? <ContentModerationFileButton target={detail.target} />
+                        : undefined}
+                    />
                   </Section>
                   <Section title="Capture au signalement">
                     <ContentModerationValue value={capture} empty="Pas de capture (masquage sans signalement)." />
@@ -272,9 +362,12 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
                   <Section title="Fichiers en quarantaine">
                     <ul className="space-y-1 text-sm">
                       {detail.masking.heldFiles.map((f) => (
-                        <li key={`${f.bucket}/${f.path}`} className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-gray-700 break-all min-w-0">{f.path.split('/').pop() || f.path}</span>
-                          <Badge label={heldFileStateLabel(f.state)} variant={f.state === 'failed' ? 'error' : 'gray'} size="sm" />
+                        <li key={`${f.bucket}/${f.path}`} className="flex flex-wrap items-start justify-between gap-2">
+                          <FileName file={f} />
+                          <span className="flex flex-wrap items-start justify-end gap-2">
+                            <Badge label={heldFileStateLabel(f.state)} variant={f.state === 'failed' ? 'error' : 'gray'} size="sm" />
+                            {canViewHeldFile(f) && <ContentModerationFileButton target={detail.target} path={f.path} />}
+                          </span>
                         </li>
                       ))}
                     </ul>

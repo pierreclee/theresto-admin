@@ -52,6 +52,9 @@ const EXEMPT: Record<string, string> = {
     'journalisée par la RPC admin_moderation_target (view_moderation_target), même transaction',
   revealReporterIdentity:
     'journalisée par la RPC admin_moderation_reporter_identity (view_reporter_identity, sans l identité), même transaction',
+  viewModerationFile:
+    'journalisée par l Edge Function content-moderation (viewFile), via la RPC admin_moderation_file '
+    + '(view_moderation_file, sans le chemin), avant de signer l URL de 60 s',
   acknowledgeModeratedChange:
     'journalisée par la RPC admin_ack_moderated_change (ack_moderated_change), même transaction',
   provisionalHide:

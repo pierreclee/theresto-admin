@@ -48,6 +48,7 @@ import {
   provisionalHide,
   retryHeldFiles,
   revealReporterIdentity,
+  viewModerationFile,
 } from '@/lib/actions/contentModeration';
 import { ADMIN_LOG_FAILED_MESSAGE } from '@/lib/audit/messages';
 import { RECENT_MFA_REQUIRED_MESSAGE } from '@/lib/utils/recentMfa';
@@ -105,6 +106,7 @@ describe('refus sans admin', () => {
     ['à revoir', () => listModeratedChanges({ page: 1 })],
     ['fiche', () => getModerationTarget({ kind: 'review', id: TID, key: '' })],
     ['identité', () => revealReporterIdentity(REPORT_ID)],
+    ['fichier', () => viewModerationFile({ kind: 'review_photo', id: TID, key: '' })],
     ['vu', () => acknowledgeModeratedChange(MC_ID)],
     ['masquage', () => provisionalHide({ kind: 'review', id: TID, key: '' })],
     ['décision', () => decideModeration(decision())],
@@ -330,6 +332,61 @@ describe('fiche et identité', () => {
   });
 });
 
+describe('« Voir le fichier »', () => {
+  const SIGNED = 'https://x.supabase.co/storage/v1/object/sign/moderation-held/a.jpg?token=t';
+
+  it('Edge Function viewFile, session de l admin sans TOTP ; URL et durée renvoyées', async () => {
+    getSession.mockResolvedValue(staleSession());
+    invokeEdgeFunction.mockResolvedValue({ ok: true, data: { url: SIGNED, expiresIn: 60 } });
+    await expect(viewModerationFile({ kind: 'review_photo', id: TID, key: '', path: 'restaurants/r/reviews/a.jpg' }))
+      .resolves.toEqual({ ok: true, data: { url: SIGNED, expiresIn: 60 } });
+    expect(invokeEdgeFunction).toHaveBeenCalledWith('content-moderation', {
+      action: 'viewFile', targetKind: 'review_photo', targetId: TID, targetKey: '', path: 'restaurants/r/reviews/a.jpg',
+    });
+    expect(getSession).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('sans chemin : contenu actuel, pas de clé path ; clé d une photo de la fiche transmise', async () => {
+    invokeEdgeFunction.mockResolvedValue({ ok: true, data: { url: SIGNED, expiresIn: 60 } });
+    const url = 'https://x.supabase.co/storage/v1/object/public/restaurant-images/restaurants/r/a.jpg';
+    await viewModerationFile({ kind: 'restaurant_photo', id: RID, key: url });
+    expect(invokeEdgeFunction).toHaveBeenCalledWith('content-moderation', {
+      action: 'viewFile', targetKind: 'restaurant_photo', targetId: RID, targetKey: url,
+    });
+  });
+
+  it('cible ou chemin invalides : refus sans appel', async () => {
+    await expect(viewModerationFile({ kind: 'user' as never, id: TID, key: '' })).resolves.toMatchObject({ ok: false, code: 'not-found' });
+    for (const path of ['../a.jpg', '/restaurants/a.jpg', 'a/../../b', 'x'.repeat(1025), '']) {
+      await expect(viewModerationFile({ kind: 'dish_photo', id: TID, key: '', path })).resolves.toMatchObject({ ok: false, code: 'invalid-argument' });
+    }
+    expect(invokeEdgeFunction).not.toHaveBeenCalled();
+  });
+
+  it('sans fichier (404 not-found) : message du fichier ; pas admin : accès refusé', async () => {
+    invokeEdgeFunction.mockResolvedValue({ ok: false, code: 'not-found', error: 'not found' });
+    await expect(viewModerationFile({ kind: 'message', id: TID, key: '' })).resolves.toEqual({
+      ok: false, code: 'not-found', error: 'Fichier introuvable : il a peut-être été supprimé ou déplacé. Rechargez la fiche.',
+    });
+    invokeEdgeFunction.mockResolvedValue({ ok: false, code: 'permission-denied', error: 'x' });
+    await expect(viewModerationFile({ kind: 'message', id: TID, key: '' })).resolves.toMatchObject({
+      ok: false, code: 'permission-denied', error: "Accès refusé : session d'administration requise.",
+    });
+  });
+
+  it('URL autre que https ou erreur interne : message générique, jamais le brut', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    invokeEdgeFunction.mockResolvedValue({ ok: true, data: { url: 'javascript:alert(1)', expiresIn: 60 } });
+    await expect(viewModerationFile({ kind: 'dish_photo', id: TID, key: '' })).resolves.toEqual({
+      ok: false, code: 'internal', error: "Impossible d'ouvrir ce fichier. Réessayez.",
+    });
+    invokeEdgeFunction.mockResolvedValue({ ok: false, code: 'internal', error: 'bucket moderation-held denied' });
+    const failed = await viewModerationFile({ kind: 'dish_photo', id: TID, key: '' });
+    expect(failed).toEqual({ ok: false, code: 'internal', error: "Impossible d'ouvrir ce fichier. Réessayez." });
+  });
+});
+
 describe('écritures : TOTP de moins de 5 minutes', () => {
   const writes: [string, () => Promise<unknown>][] = [
     ['vu', () => acknowledgeModeratedChange(MC_ID)],
@@ -481,14 +538,16 @@ describe('garde statique', () => {
     const { join } = await import('path');
     const source = readFileSync(join(process.cwd(), 'lib/actions/contentModeration.ts'), 'utf8');
     const reads = new Set(['admin_moderation_queue', 'admin_moderation_target', 'admin_moderation_reporter_identity']);
+    // Lecture par l'Edge Function (session de l'admin seulement, journalisée par la base).
+    const edgeReads = new Set(['viewModerationFile']);
     const bodies = source.split('\nexport async function ').slice(1);
-    expect(bodies.length).toBe(8);
+    expect(bodies.length).toBe(9);
     const unguarded: string[] = [];
     let writes = 0;
     for (const body of bodies) {
       const name = body.slice(0, body.indexOf('('));
       const rpcs = [...body.matchAll(/rpc\('([a-z_]+)'/g)].map((m) => m[1]);
-      const writesData = rpcs.some((r) => !reads.has(r)) || body.includes('invokeEdgeFunction');
+      const writesData = rpcs.some((r) => !reads.has(r)) || (body.includes('invokeEdgeFunction') && !edgeReads.has(name));
       if (writesData) {
         writes += 1;
         if (!body.includes('await recentTotpRefusal()')) unguarded.push(name);

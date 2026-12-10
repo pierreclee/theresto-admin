@@ -53,6 +53,14 @@ export const TARGET_KIND_LABELS: Record<TargetKind, string> = {
   offer: 'Offre',
 };
 
+/**
+ * Types dont le contenu actuel est un fichier que `viewFile` sait servir (photo d'avis, de plat ou
+ * de la fiche, pièce jointe d'un message) : « Voir le fichier » sur le contenu actuel.
+ */
+export const FILE_TARGET_KINDS: readonly TargetKind[] = ['review_photo', 'dish_photo', 'restaurant_photo', 'message'];
+
+export const hasTargetFile = (kind: string) => (FILE_TARGET_KINDS as readonly string[]).includes(kind);
+
 export const isTargetKind = (value: unknown): value is TargetKind =>
   typeof value === 'string' && (TARGET_KINDS as readonly string[]).includes(value);
 
