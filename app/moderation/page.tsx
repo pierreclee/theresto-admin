@@ -35,7 +35,7 @@ const TABS: { value: ModerationPageTab; label: string }[] = [
 /**
  * Modération des contenus (DSA). `?onglet=revoir|historique` (lien de la cloche),
  * `?restaurant=<id>` (contenus d'un restaurant seul), `?resultat=masque|rejete` (historique filtré
- * par résultat).
+ * par résultat), `?type=<type de contenu>` (filtre Type de « À traiter » et de l'historique).
  */
 export default function ModerationPage() {
   return (
@@ -53,6 +53,9 @@ function ModerationContent() {
   const restaurantParam = searchParams.get('restaurant');
   const restaurantId = restaurantParam && UUID.test(restaurantParam) ? restaurantParam.toLowerCase() : null;
   const outcome = outcomeFilterFromParam(searchParams.get('resultat'));
+  // Type tiré de l'adresse (`?type=offer`) ; valeur inconnue ignorée.
+  const typeParam = searchParams.get('type');
+  const kind: TargetKind | null = isTargetKind(typeParam) ? typeParam : null;
 
   // Onglet tiré de l'adresse ; un nouveau lien (cloche) le change même si la page est déjà ouverte.
   const [tab, setTab] = useState<ModerationPageTab>(() => moderationTabFromParam(tabParam));
@@ -62,7 +65,6 @@ function ModerationContent() {
     setTab(moderationTabFromParam(tabParam));
   }
 
-  const [kind, setKind] = useState<TargetKind | null>(null);
   const [selected, setSelected] = useState<ModerationTargetRef | null>(null);
   const [retrying, setRetrying] = useState(false);
   const retry = useRetryHeldFiles();
@@ -91,6 +93,13 @@ function ModerationContent() {
       else params.delete('onglet');
       // Le filtre par résultat ne vaut que pour l'historique.
       if (next !== 'history') params.delete('resultat');
+    });
+  };
+
+  const selectKind = (next: TargetKind | null) => {
+    replaceParams((params) => {
+      if (next) params.set('type', next);
+      else params.delete('type');
     });
   };
 
@@ -219,7 +228,7 @@ function ModerationContent() {
               <select
                 id={kindId}
                 value={kind ?? ''}
-                onChange={(e) => setKind(isTargetKind(e.target.value) ? e.target.value : null)}
+                onChange={(e) => selectKind(isTargetKind(e.target.value) ? e.target.value : null)}
                 className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white"
               >
                 <option value="">Tous</option>

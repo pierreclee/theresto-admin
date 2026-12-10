@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { HistoryItem, ModeratedChangeItem, QueueItem } from '@/lib/types/contentModeration';
-import { notificationTitle } from '@/lib/utils/notifications';
+import { notificationTitle, notificationWhen } from '@/lib/utils/notifications';
 
 // Modération des contenus (lot 2b, Task 3) : file « À traiter » (urgents en tête, repère rouge),
 // onglets, lien de la cloche `?onglet=revoir`, titres de la cloche.
@@ -181,10 +181,30 @@ describe('Page /moderation', () => {
     expect(queueHook).toHaveBeenLastCalledWith('open', 1, null, null);
   });
 
-  it('filtre par type transmis à la file', () => {
+  it('filtre par type : transmis à la file et gardé dans l’adresse', () => {
     render(<ModerationPage />);
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'offer' } });
+    expect(replace).toHaveBeenLastCalledWith('/moderation?type=offer', { scroll: false });
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: '' } });
+    expect(replace).toHaveBeenLastCalledWith('/moderation', { scroll: false });
+  });
+
+  it('?type=offer lu au rechargement ; valeur inconnue ignorée ; s’ajoute aux autres filtres', () => {
+    searchParams = new URLSearchParams('type=offer');
+    const { unmount } = render(<ModerationPage />);
     expect(queueHook).toHaveBeenLastCalledWith('open', 1, 'offer', null);
+    expect(screen.getByLabelText('Type')).toHaveValue('offer');
+    unmount();
+    searchParams = new URLSearchParams('type=nimporte');
+    const second = render(<ModerationPage />);
+    expect(queueHook).toHaveBeenLastCalledWith('open', 1, null, null);
+    expect(screen.getByLabelText('Type')).toHaveValue('');
+    second.unmount();
+    searchParams = new URLSearchParams('onglet=historique&resultat=masque&type=offer');
+    render(<ModerationPage />);
+    expect(queueHook).toHaveBeenLastCalledWith('history', 1, 'offer', null, 'hidden');
+    fireEvent.change(screen.getByLabelText('Résultat'), { target: { value: 'rejete' } });
+    expect(replace).toHaveBeenLastCalledWith('/moderation?onglet=historique&resultat=rejete&type=offer', { scroll: false });
   });
 
   it('?restaurant=<id> : file de ce restaurant seul', () => {
@@ -272,6 +292,13 @@ describe('Page /moderation', () => {
 
 describe('Cloche : titres de la modération', () => {
   const base = { severity: 'warning', dueAt: null, count: 1 };
+  it('ancienneté des signalements : le plus récent, dit sans ambiguïté', () => {
+    const now = Date.parse('2026-12-10T10:01:00Z');
+    expect(notificationWhen({ kind: 'content_report', occurredAt: '2026-12-10T10:00:00Z' }, now)).toBe('dernier signalement il y a 1 minute');
+    expect(notificationWhen({ kind: 'access_request', occurredAt: '2026-12-10T10:00:00Z' }, now)).toBe('il y a 1 minute');
+    expect(notificationWhen({ kind: 'content_report', occurredAt: null }, now)).toBeNull();
+  });
+
   it('contenus signalés, urgents et normaux (une cible compte une fois)', () => {
     expect(notificationTitle({ ...base, kind: 'content_report', subkind: 'urgent', count: 2 })).toBe('2 contenus signalés (urgents)');
     expect(notificationTitle({ ...base, kind: 'content_report', subkind: 'urgent', count: 1 })).toBe('1 contenu signalé (urgent)');
