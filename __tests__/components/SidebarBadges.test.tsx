@@ -9,6 +9,7 @@ const auth = { adminUser: null, signOut: jest.fn(), isAdmin: true, sessionValid:
 let pathname = '/';
 const openIncidentCount = jest.fn<number, [boolean]>(() => 0);
 const ontimePendingCount = jest.fn<number, [boolean]>(() => 0);
+const moderationOpenCount = jest.fn<number, [boolean]>(() => 0);
 const restaurants = jest.fn<{ data: undefined }, [unknown, { enabled?: boolean } | undefined]>(() => ({ data: undefined }));
 
 jest.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () => ({ push: jest.fn() }) }));
@@ -26,10 +27,14 @@ jest.mock('@/lib/hooks/usePrivatizationIncidents', () => ({
 jest.mock('@/lib/hooks/useOntime', () => ({
   useOntimePendingCount: (e: boolean) => ontimePendingCount(e),
 }));
+jest.mock('@/lib/hooks/useContentModeration', () => ({
+  useModerationOpenCount: (e: boolean) => moderationOpenCount(e),
+}));
 
 beforeEach(() => {
   openIncidentCount.mockClear();
   ontimePendingCount.mockClear();
+  moderationOpenCount.mockClear();
   restaurants.mockClear();
   Object.assign(auth, { isAdmin: true, sessionValid: true });
 });
@@ -40,6 +45,7 @@ describe('Sidebar : badges et session', () => {
     render(<Sidebar />);
     expect(openIncidentCount).toHaveBeenLastCalledWith(false);
     expect(ontimePendingCount).toHaveBeenLastCalledWith(false);
+    expect(moderationOpenCount).toHaveBeenLastCalledWith(false);
     expect(restaurants.mock.calls.at(-1)?.[1]).toEqual({ enabled: false });
   });
 
@@ -49,6 +55,7 @@ describe('Sidebar : badges et session', () => {
     render(<Sidebar />);
     expect(openIncidentCount).toHaveBeenLastCalledWith(false);
     expect(ontimePendingCount).toHaveBeenLastCalledWith(false);
+    expect(moderationOpenCount).toHaveBeenLastCalledWith(false);
     expect(restaurants.mock.calls.at(-1)?.[1]).toEqual({ enabled: false });
   });
 
@@ -58,6 +65,7 @@ describe('Sidebar : badges et session', () => {
     render(<Sidebar />);
     expect(openIncidentCount).toHaveBeenLastCalledWith(false);
     expect(ontimePendingCount).toHaveBeenLastCalledWith(false);
+    expect(moderationOpenCount).toHaveBeenLastCalledWith(false);
   });
 
   it('session valide : badges chargés', () => {
@@ -65,6 +73,7 @@ describe('Sidebar : badges et session', () => {
     render(<Sidebar />);
     expect(openIncidentCount).toHaveBeenLastCalledWith(true);
     expect(ontimePendingCount).toHaveBeenLastCalledWith(true);
+    expect(moderationOpenCount).toHaveBeenLastCalledWith(true);
     expect(restaurants.mock.calls.at(-1)?.[1]).toEqual({ enabled: true });
   });
 });

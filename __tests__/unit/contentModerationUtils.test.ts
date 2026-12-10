@@ -148,3 +148,62 @@ describe('validation de la saisie', () => {
     expect(groundDetailError('Article 13.4')).toBeNull();
   });
 });
+
+import {
+  canSuspendRestaurant,
+  decisionToast,
+  defaultGround,
+  mainReportReason,
+  moderationTabFromParam,
+  provisionalHideToast,
+  retryHeldFilesToast,
+  targetLabel,
+} from '@/lib/utils/contentModeration';
+
+describe('toasts des écritures', () => {
+  const decided = { outcome: 'hidden', targetGone: false, filesDeferred: 0, filesFailed: 0, authorNotified: false, reportersNotified: 0 };
+  it('décision : fichiers déplacés plus tard ou en échec, personnes prévenues', () => {
+    expect(decisionToast(decided)).toBe('Décision enregistrée.');
+    expect(decisionToast({ ...decided, filesDeferred: 1 })).toBe('Décision enregistrée. 1 fichier sera déplacé plus tard.');
+    expect(decisionToast({ ...decided, filesFailed: 2, authorNotified: true, reportersNotified: 3 }))
+      .toBe('Décision enregistrée. 2 fichiers en échec : utilisez « Réessayer » sur la fiche. Auteur prévenu. 3 signaleurs prévenus.');
+    expect(decisionToast({ ...decided, targetGone: true })).toMatch(/déjà supprimé/);
+  });
+  it('masquage conservatoire et reprise', () => {
+    expect(provisionalHideToast({ filesDeferred: 0, filesFailed: 0 })).toBe('Contenu masqué à titre conservatoire.');
+    expect(retryHeldFilesToast({ filesDone: 0, filesFailed: 0, filesDeferred: 0, noticesSent: 0 })).toBe('Rien à reprendre.');
+    expect(retryHeldFilesToast({ filesDone: 2, filesFailed: 0, filesDeferred: 0, noticesSent: 1 }))
+      .toBe('Reprise faite. 2 fichiers traités. 1 e-mail envoyé.');
+  });
+});
+
+describe('page et fiche', () => {
+  it('onglet tiré de ?onglet=', () => {
+    expect(moderationTabFromParam('revoir')).toBe('review');
+    expect(moderationTabFromParam('historique')).toBe('history');
+    expect(moderationTabFromParam(null)).toBe('open');
+    expect(moderationTabFromParam('autre')).toBe('open');
+  });
+  it('motif principal (ouverts d’abord) et fondement proposé', () => {
+    const reports = [
+      { reason: 'spam', status: 'decided' },
+      { reason: 'defamation', status: 'open' },
+      { reason: 'spam', status: 'decided' },
+    ];
+    expect(mainReportReason(reports)).toBe('defamation');
+    expect(mainReportReason([])).toBeNull();
+    expect(defaultGround('defamation')).toBe('illegal');
+    expect(defaultGround('spam')).toBe('terms');
+    expect(defaultGround(null)).toBe('terms');
+  });
+  it('suspension du restaurant : contenu du restaurant seulement (admin_decide_moderation)', () => {
+    expect(canSuspendRestaurant({ side: 'restaurant', restaurant: { id: 'r' } })).toBe(true);
+    expect(canSuspendRestaurant({ side: 'client', restaurant: { id: 'r' } })).toBe(false);
+    expect(canSuspendRestaurant({ side: 'restaurant', restaurant: null })).toBe(false);
+    expect(canSuspendRestaurant({ side: null, restaurant: { id: 'r' } })).toBe(false);
+  });
+  it('libellé d’un texte de la fiche', () => {
+    expect(targetLabel({ kind: 'restaurant_text', key: 'description' })).toBe('Texte de la fiche · Description');
+    expect(targetLabel({ kind: 'review', key: '' })).toBe('Avis');
+  });
+});

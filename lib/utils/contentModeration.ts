@@ -257,3 +257,107 @@ export function groundDetailError(detail: string | null | undefined): string | n
   if (length > GROUND_DETAIL_MAX_LENGTH) return `Précision du fondement : ${GROUND_DETAIL_MAX_LENGTH} caractères au plus.`;
   return null;
 }
+
+/** Exposé des motifs proposé pour un rejet (contenu laissé en ligne), toujours modifiable. */
+export const REJECTION_STATEMENT_TEMPLATE =
+  "Après examen, ce contenu n'a pas été jugé illicite ni contraire à nos conditions d'utilisation : il reste en ligne.";
+
+/** Rappel affiché sous l'exposé des motifs (envoyé à l'auteur). */
+export const REPORTER_NAME_WARNING = 'Ne nommez jamais la personne qui a signalé.';
+
+// ─── Toasts des écritures (informatifs, jamais de donnée personnelle) ─────────────
+
+const files = (n: number) => (n > 1 ? `${n} fichiers` : '1 fichier');
+
+/** Complément commun : fichiers déplacés plus tard ou en échec. */
+function filesNote(deferred: number, failed: number): string {
+  const parts: string[] = [];
+  if (deferred > 0) parts.push(`${files(deferred)} ${deferred > 1 ? 'seront déplacés' : 'sera déplacé'} plus tard.`);
+  if (failed > 0) parts.push(`${files(failed)} en échec : utilisez « Réessayer » sur la fiche.`);
+  return parts.join(' ');
+}
+
+const join = (...parts: string[]) => parts.filter(Boolean).join(' ');
+
+export function provisionalHideToast(r: { filesDeferred: number; filesFailed: number }): string {
+  return join('Contenu masqué à titre conservatoire.', filesNote(r.filesDeferred, r.filesFailed));
+}
+
+export function decisionToast(r: {
+  outcome: string;
+  targetGone: boolean;
+  filesDeferred: number;
+  filesFailed: number;
+  authorNotified: boolean;
+  reportersNotified: number;
+}): string {
+  const head = r.outcome === 'hidden' && r.targetGone
+    ? 'Décision enregistrée. Contenu déjà supprimé : rien n’a été masqué.'
+    : 'Décision enregistrée.';
+  const notices: string[] = [];
+  if (r.authorNotified) notices.push('Auteur prévenu.');
+  if (r.reportersNotified > 0) {
+    notices.push(r.reportersNotified > 1 ? `${r.reportersNotified} signaleurs prévenus.` : '1 signaleur prévenu.');
+  }
+  return join(head, filesNote(r.filesDeferred, r.filesFailed), ...notices);
+}
+
+export function retryHeldFilesToast(r: { filesDone: number; filesFailed: number; filesDeferred: number; noticesSent: number }): string {
+  if (r.filesDone + r.filesFailed + r.filesDeferred + r.noticesSent === 0) return 'Rien à reprendre.';
+  const parts = ['Reprise faite.'];
+  if (r.filesDone > 0) parts.push(`${files(r.filesDone)} ${r.filesDone > 1 ? 'traités' : 'traité'}.`);
+  parts.push(filesNote(r.filesDeferred, r.filesFailed));
+  if (r.noticesSent > 0) parts.push(r.noticesSent > 1 ? `${r.noticesSent} e-mails envoyés.` : '1 e-mail envoyé.');
+  return join(...parts);
+}
+
+// ─── Onglets de la page /moderation ───────────────────────────────────────────
+
+export type ModerationPageTab = 'open' | 'review' | 'history';
+
+/** Valeur de `?onglet=` (lien de la cloche : `revoir`) → onglet ; à défaut « À traiter ». */
+export function moderationTabFromParam(param: string | null): ModerationPageTab {
+  if (param === 'revoir') return 'review';
+  if (param === 'historique') return 'history';
+  return 'open';
+}
+
+export const MODERATION_TAB_PARAMS: Record<ModerationPageTab, string | null> = {
+  open: null,
+  review: 'revoir',
+  history: 'historique',
+};
+
+/** Motif principal d'une fiche : le plus fréquent parmi les signalements ouverts (sinon tous). */
+export function mainReportReason(reports: { reason: string; status: string }[]): string | null {
+  const open = reports.filter((r) => r.status === 'open');
+  const pool = open.length > 0 ? open : reports;
+  const counts = new Map<string, number>();
+  for (const r of pool) counts.set(r.reason, (counts.get(r.reason) ?? 0) + 1);
+  let best: string | null = null;
+  let max = 0;
+  for (const [reason, n] of counts) {
+    if (n > max) { best = reason; max = n; }
+  }
+  return best;
+}
+
+/** Fondement proposé : la famille du motif principal (« illicite » ou « règles »). */
+export function defaultGround(reason: string | null): ModerationGround {
+  return reportReasonMeta(reason)?.family === 'illegal' ? 'illegal' : 'terms';
+}
+
+/**
+ * Suspension du restaurant possible ? Même règle que admin_decide_moderation : contenu du côté
+ * du restaurant (réponse, fiche, plat, offre, message de l'équipe) d'un restaurant connu.
+ */
+export function canSuspendRestaurant(detail: { side: string | null; restaurant: { id: string } | null }): boolean {
+  return detail.side === 'restaurant' && !!detail.restaurant?.id;
+}
+
+/** Libellé d'une cible : type, et champ pour un texte de la fiche (« Texte de la fiche · Description »). */
+export function targetLabel(target: { kind: string; key: string }): string {
+  const base = targetKindLabel(target.kind);
+  const field = target.kind === 'restaurant_text' ? RESTAURANT_TEXT_FIELD_LABELS[target.key] : undefined;
+  return field ? `${base} · ${field}` : base;
+}

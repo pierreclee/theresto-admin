@@ -1,0 +1,164 @@
+'use client';
+
+import { Suspense, useId, useState } from 'react';
+import NextLink from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { ContentModerationQueue } from '@/components/moderation/ContentModerationQueue';
+import { ContentModerationHistory } from '@/components/moderation/ContentModerationHistory';
+import { ContentModerationReviewList } from '@/components/moderation/ContentModerationReviewList';
+import { useModeratedChanges, useModerationOpenSummary } from '@/lib/hooks/useContentModeration';
+import { useAdminBadgesEnabled } from '@/lib/hooks/useNotifications';
+import {
+  isTargetKind,
+  MODERATION_TAB_PARAMS,
+  moderationTabFromParam,
+  TARGET_KIND_LABELS,
+  TARGET_KINDS,
+  type ModerationPageTab,
+} from '@/lib/utils/contentModeration';
+import type { ModerationTargetRef, TargetKind } from '@/lib/types/contentModeration';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const TABS: { value: ModerationPageTab; label: string }[] = [
+  { value: 'open', label: 'À traiter' },
+  { value: 'review', label: 'À revoir' },
+  { value: 'history', label: 'Historique' },
+];
+
+/**
+ * Modération des contenus (DSA). `?onglet=revoir|historique` (lien de la cloche),
+ * `?restaurant=<id>` (contenus d'un restaurant seul).
+ */
+export default function ModerationPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-gray-400 py-8 text-center">Chargement…</p>}>
+      <ModerationContent />
+    </Suspense>
+  );
+}
+
+function ModerationContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const tabParam = searchParams.get('onglet');
+  const restaurantParam = searchParams.get('restaurant');
+  const restaurantId = restaurantParam && UUID.test(restaurantParam) ? restaurantParam.toLowerCase() : null;
+
+  // Onglet tiré de l'adresse ; un nouveau lien (cloche) le change même si la page est déjà ouverte.
+  const [tab, setTab] = useState<ModerationPageTab>(() => moderationTabFromParam(tabParam));
+  const [seenParam, setSeenParam] = useState(tabParam);
+  if (tabParam !== seenParam) {
+    setSeenParam(tabParam);
+    setTab(moderationTabFromParam(tabParam));
+  }
+
+  const [kind, setKind] = useState<TargetKind | null>(null);
+  const [, setSelected] = useState<ModerationTargetRef | null>(null);
+  const kindId = useId();
+
+  const badgesEnabled = useAdminBadgesEnabled();
+  const open = useModerationOpenSummary(badgesEnabled);
+  const { data: changes } = useModeratedChanges(1);
+  const reviewCount = changes?.total ?? 0;
+
+  const selectTab = (next: ModerationPageTab) => {
+    setTab(next);
+    const params = new URLSearchParams(searchParams.toString());
+    const value = MODERATION_TAB_PARAMS[next];
+    if (value) params.set('onglet', value);
+    else params.delete('onglet');
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
+
+  const listKey = `${kind ?? 'all'}:${restaurantId ?? 'all'}`;
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-bold text-gray-900">Modération des contenus</h2>
+        <p className="text-sm text-gray-500 mt-0.5">
+          Signalements des contenus publics (DSA) : TheResto décide de masquer ou non, avec un exposé des motifs envoyé à
+          l&apos;auteur. Jamais d&apos;action automatique ; l&apos;identité d&apos;un signaleur ne s&apos;affiche qu&apos;à la demande.
+        </p>
+        {restaurantId && (
+          <p className="text-sm text-gray-700 mt-2" data-testid="moderation-restaurant-filter">
+            Contenus d&apos;
+            <NextLink href={`/restaurants/${restaurantId}`} className="text-[#FF6B35] hover:underline">un restaurant</NextLink>
+            {' · '}
+            <NextLink href="/moderation" className="text-gray-500 hover:underline">Tous les restaurants</NextLink>
+          </p>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+        <div className="px-5 py-4 border-b border-gray-50 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Onglets de la modération">
+            {TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.value}
+                onClick={() => selectTab(t.value)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 ${
+                  tab === t.value ? 'bg-[#FF6B35] text-white' : 'text-gray-600 bg-gray-50 hover:bg-gray-100'
+                }`}
+              >
+                {t.label}
+                {t.value === 'open' && open.total > 0 && (
+                  <span
+                    aria-label={open.hasUrgent ? `${open.total} à traiter, dont au moins un urgent` : `${open.total} à traiter`}
+                    data-urgent={open.hasUrgent ? 'true' : 'false'}
+                    className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
+                      open.hasUrgent ? 'bg-red-500 text-white' : 'bg-gray-200 text-gray-700'
+                    }`}
+                  >
+                    {open.total > 99 ? '99+' : open.total}
+                  </span>
+                )}
+                {t.value === 'review' && reviewCount > 0 && (
+                  <span
+                    aria-label={`${reviewCount} à revoir`}
+                    className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-gray-200 text-gray-700"
+                  >
+                    {reviewCount > 99 ? '99+' : reviewCount}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {tab !== 'review' && (
+            <div className="flex items-center gap-2">
+              <label htmlFor={kindId} className="text-xs text-gray-500">Type</label>
+              <select
+                id={kindId}
+                value={kind ?? ''}
+                onChange={(e) => setKind(isTargetKind(e.target.value) ? e.target.value : null)}
+                className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white"
+              >
+                <option value="">Tous</option>
+                {TARGET_KINDS.map((k) => (
+                  <option key={k} value={k}>{TARGET_KIND_LABELS[k]}</option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div role="tabpanel">
+          {tab === 'open' && (
+            <ContentModerationQueue key={listKey} kind={kind} restaurantId={restaurantId} onOpen={setSelected} />
+          )}
+          {tab === 'review' && <ContentModerationReviewList onOpen={setSelected} />}
+          {tab === 'history' && (
+            <ContentModerationHistory key={listKey} kind={kind} restaurantId={restaurantId} onOpen={setSelected} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

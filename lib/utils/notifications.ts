@@ -46,6 +46,14 @@ export function notificationTitle(
       return 'Commission d’incident à rendre au restaurant';
     case 'ontime_contested':
       return `${n} ${plural(n, 'contestation OnTime à trancher', 'contestations OnTime à trancher')}`;
+    case 'content_report':
+      return item.subkind === 'urgent'
+        ? `${n} ${plural(n, 'signalement urgent', 'signalements urgents')}`
+        : `${n} ${plural(n, 'signalement à traiter', 'signalements à traiter')}`;
+    case 'moderated_content_changed':
+      return 'Contenu modifié après un masquage';
+    case 'provisional_hide_overdue':
+      return 'Masquage conservatoire sans décision depuis 72 h';
     case 'restaurant_alert':
       return item.subkind ? alertKindLabel(item.subkind) : 'Alerte d’un restaurant';
     case 'erasure_blocked':
