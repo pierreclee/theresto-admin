@@ -8,7 +8,7 @@ import type { ModeratedChangeItem, TargetDetail } from '@/lib/types/contentModer
 // rechargée) ; « À revoir » : comparaison et « Vu ».
 
 const targetHook = jest.fn();
-const refetch = jest.fn();
+const retry = jest.fn();
 const reveal = jest.fn();
 const decide = jest.fn();
 const provisional = jest.fn();
@@ -33,9 +33,9 @@ jest.mock('@/lib/hooks/useContentModeration', () => {
     useRevealReporterIdentity: () => ({ mutateAsync: reveal, isPending: false }),
     useDecideModeration: () => ({ mutateAsync: decide }),
     useProvisionalHide: () => ({ mutateAsync: provisional }),
-    useRetryHeldFiles: () => ({ mutateAsync: jest.fn() }),
+    useRetryHeldFiles: () => ({ mutateAsync: retry }),
     useAcknowledgeModeratedChange: () => ({ mutateAsync: acknowledge }),
-    useModeratedChanges: (page: number) => changesHook(page),
+    useModeratedChanges: (page: number, restaurantId: string | null) => changesHook(page, restaurantId),
   };
 });
 
@@ -72,7 +72,7 @@ const detail = (over: Partial<TargetDetail> = {}): TargetDetail => ({
   ...over,
 });
 
-const loaded = (d: TargetDetail) => ({ data: d, error: null, isPending: false, refetch });
+const loaded = (d: TargetDetail) => ({ data: d, error: null, isPending: false });
 const target = { kind: 'review' as const, id: REVIEW_ID, key: '' };
 
 async function fillAndSubmit(label: string) {
@@ -85,7 +85,7 @@ async function fillAndSubmit(label: string) {
 }
 
 beforeEach(() => {
-  for (const f of [targetHook, refetch, reveal, decide, provisional, acknowledge, changesHook, toast]) f.mockReset();
+  for (const f of [targetHook, retry, reveal, decide, provisional, acknowledge, changesHook, toast]) f.mockReset();
   targetHook.mockReturnValue(loaded(detail()));
 });
 
@@ -196,14 +196,13 @@ describe('ContentModerationTargetDialog', () => {
     expect(screen.getByRole('button', { name: 'Masquer' })).toBeInTheDocument();
   });
 
-  it('conflit : toast d’erreur, fenêtre de décision fermée, fiche rechargée', async () => {
+  it('conflit : toast d’erreur, fenêtre de décision fermée, fiche gardée (relue par le hook)', async () => {
     decide.mockRejectedValue(new ContentModerationWriteError('Un nouveau signalement est arrivé : rouvrez la fiche.', 'conflict'));
     const onClose = jest.fn();
     render(<ContentModerationTargetDialog target={target} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Rejeter' }));
     await fillAndSubmit('Rejeter');
     expect(toast).toHaveBeenCalledWith('Un nouveau signalement est arrivé : rouvrez la fiche.', 'error');
-    expect(refetch).toHaveBeenCalledWith({ cancelRefetch: false });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Rejeter les signalements' })).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Contenu signalé' })).toBeInTheDocument();
@@ -215,7 +214,7 @@ describe('ContentModerationTargetDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rejeter' }));
     await fillAndSubmit('Rejeter');
     expect(screen.getByRole('alert')).toHaveTextContent('Aucun compte auteur à sanctionner pour ce contenu.');
-    expect(refetch).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Rejeter les signalements' })).toBeInTheDocument();
   });
 
   it('masquage conservatoire : confirmation et TOTP', async () => {
@@ -232,19 +231,127 @@ describe('ContentModerationTargetDialog', () => {
     expect(provisional).toHaveBeenCalledWith({ kind: 'review', id: REVIEW_ID, key: '', totpCode: '123456' });
   });
 
-  it('masqué à titre conservatoire, fichier en échec : état et « Réessayer »', () => {
+  it('masqué à titre conservatoire, fichier en échec : état et « Reprendre fichiers et e-mails »', () => {
     targetHook.mockReturnValue(loaded(detail({
       online: false,
       masking: {
         moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', provisional: true, hiddenAt: T0, decisionId: null,
-        heldValue: null, heldFiles: [{ bucket: 'restaurant-images', path: 'restaurants/r/reviews/photo.jpg', heldPath: null, state: 'failed', attempts: 2 }],
+        heldFiles: [{ bucket: 'restaurant-images', path: 'restaurants/r/reviews/photo.jpg', heldPath: null, state: 'failed', attempts: 2 }],
       },
     })));
     render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
     expect(screen.getByText(/Masqué à titre conservatoire le/)).toBeInTheDocument();
     expect(screen.getByText('En échec')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reprendre fichiers et e-mails' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Masquer à titre conservatoire' })).toBeNull();
+  });
+
+  it('reprise visible pour un fichier à mettre en quarantaine, absente sans rien à reprendre', () => {
+    const masking = (state: string) => ({
+      moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', provisional: false, hiddenAt: T0, decisionId: null,
+      heldFiles: [{ bucket: 'dish-images', path: 'restaurants/r/a.jpg', heldPath: null, state, attempts: null }],
+    });
+    targetHook.mockReturnValue(loaded(detail({ online: false, masking: masking('pending') })));
+    const { unmount } = render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'Reprendre fichiers et e-mails' })).toBeInTheDocument();
+    unmount();
+    targetHook.mockReturnValue(loaded(detail({ online: false, masking: masking('held') })));
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Reprendre fichiers et e-mails' })).toBeNull();
+  });
+
+  it('reprise après un rejet (masquage levé) : bouton visible, reprise avec la fiche à relire', async () => {
+    retry.mockResolvedValue({});
+    targetHook.mockReturnValue(loaded(detail({
+      openReportCount: 0,
+      reports: [{ ...detail().reports[0], status: 'decided', decisionId: 'dddddddd-2222-4333-8444-555555555555' }],
+      masking: null,
+      decisions: [{
+        decisionId: 'dddddddd-2222-4333-8444-555555555555', outcome: 'rejected', ground: null, groundDetail: null,
+        statement: 'Après examen, le contenu reste en ligne.', sanction: 'none', provisionalHiddenAt: T0, targetGone: false,
+        targetSide: 'client', decidedByEmail: 'admin@theresto.fr', createdAt: new Date().toISOString(), reportCount: 1,
+      }],
+    })));
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reprendre fichiers et e-mails' }));
+    const modal = screen.getByRole('dialog', { name: 'Reprendre fichiers et e-mails' });
+    fireEvent.change(within(modal).getByPlaceholderText('000000'), { target: { value: '123456' } });
+    await act(async () => {
+      fireEvent.click(within(modal).getByRole('button', { name: 'Reprendre' }));
+    });
+    expect(retry).toHaveBeenCalledWith({ target, totpCode: '123456' });
+    expect(screen.queryByRole('dialog', { name: 'Reprendre fichiers et e-mails' })).toBeNull();
+  });
+
+  it('Échap dans la décision ferme la décision, jamais la fiche ; inactif pendant l’envoi', async () => {
+    let settle: (v: unknown) => void = () => undefined;
+    decide.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
+    const onClose = jest.fn();
+    render(<ContentModerationTargetDialog target={target} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rejeter' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Rejeter les signalements' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Contenu signalé' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rejeter' }));
+    await fillAndSubmit('Rejeter');
+    expect(screen.getByRole('button', { name: 'En cours…' })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Rejeter les signalements' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      settle({});
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('Échap sur la fiche seule la ferme', () => {
+    const onClose = jest.fn();
+    render(<ContentModerationTargetDialog target={target} onClose={onClose} />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('focus : placé sur la fiche puis sur la décision, rendu à la fermeture', () => {
+    const opener = document.createElement('button');
+    opener.textContent = 'Examiner';
+    document.body.appendChild(opener);
+    opener.focus();
+    const { unmount } = render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    const fiche = screen.getByRole('dialog', { name: 'Contenu signalé' });
+    expect(fiche).toHaveFocus();
+
+    const hide = screen.getByRole('button', { name: 'Masquer' });
+    hide.focus();
+    fireEvent.click(hide);
+    expect(screen.getByRole('dialog', { name: 'Masquer le contenu' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Masquer' })).toHaveFocus();
+
+    unmount();
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
+
+  it('textes de la décision selon le masquage et l’existence du contenu', () => {
+    const effect = () => screen.getByTestId('moderation-decision-effect').textContent;
+    const decided = {
+      moderatedContentId: 'eeeeeeee-2222-4333-8444-555555555555', provisional: false, hiddenAt: T0,
+      decisionId: 'dddddddd-2222-4333-8444-555555555555', heldFiles: [],
+    };
+    targetHook.mockReturnValue(loaded(detail({ online: false, masking: decided })));
+    const first = render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rejeter' }));
+    expect(effect()).toMatch(/le contenu reste masqué/);
+    first.unmount();
+
+    targetHook.mockReturnValue(loaded(detail({ exists: false, online: false })));
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Masquer' }));
+    expect(effect()).toMatch(/le contenu a déjà été supprimé : la décision sera enregistrée/i);
   });
 });
 
@@ -262,6 +369,11 @@ describe('ContentModerationReviewList (« À revoir »)', () => {
 
   beforeEach(() => {
     changesHook.mockReturnValue({ data: { total: 1, items: [item] }, error: null, isPending: false, isFetching: false, isPlaceholderData: false });
+  });
+
+  it('?restaurant=<id> transmis à la lecture', () => {
+    render(<ContentModerationReviewList restaurantId={RID} onOpen={jest.fn()} />);
+    expect(changesHook).toHaveBeenCalledWith(1, RID);
   });
 
   it('« Comparer » : ancienne et nouvelle valeur, lues seulement au clic', () => {

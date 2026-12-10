@@ -45,9 +45,15 @@ function ChangeComparison({ target }: { target: ModerationTargetRef }) {
  * contenu en ligne), pas encore vus par un admin. Identifiants et dates seulement : l'ancienne et
  * la nouvelle valeur se lisent sur la fiche (journalisée).
  */
-export function ContentModerationReviewList({ onOpen }: { onOpen: (target: ModerationTargetRef) => void }) {
+export function ContentModerationReviewList({
+  restaurantId = null,
+  onOpen,
+}: {
+  restaurantId?: string | null;
+  onOpen: (target: ModerationTargetRef) => void;
+}) {
   const [page, setPage] = useState(1);
-  const { data, error, isPending, isFetching, isPlaceholderData } = useModeratedChanges(page);
+  const { data, error, isPending, isFetching, isPlaceholderData } = useModeratedChanges(page, restaurantId);
   const acknowledge = useAcknowledgeModeratedChange();
   const [compared, setCompared] = useState<string | null>(null);
   const [toAck, setToAck] = useState<ModeratedChangeItem | null>(null);
@@ -60,7 +66,8 @@ export function ContentModerationReviewList({ onOpen }: { onOpen: (target: Moder
     <>
       <div className="p-4 md:p-5">
         <p className="text-xs text-gray-500 mb-3">
-          Le restaurant a modifié un contenu masqué : le nouveau contenu est en ligne. Vérifiez-le, puis marquez-le comme vu.
+          Le restaurant a modifié un contenu masqué : le nouveau contenu est en ligne. Vérifiez-le, puis marquez-le comme vu
+          (modifications des 30 derniers jours).
         </p>
         <ContentModerationListState
           error={error}

@@ -1,13 +1,15 @@
 'use client';
 
-import { Suspense, useId, useState } from 'react';
+import { Suspense, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { RotateCw } from 'lucide-react';
 import NextLink from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ContentModerationQueue } from '@/components/moderation/ContentModerationQueue';
 import { ContentModerationHistory } from '@/components/moderation/ContentModerationHistory';
 import { ContentModerationReviewList } from '@/components/moderation/ContentModerationReviewList';
-import { ContentModerationTargetDialog } from '@/components/moderation/ContentModerationTargetDialog';
-import { useModeratedChanges, useModerationOpenSummary } from '@/lib/hooks/useContentModeration';
+import { ContentModerationConfirmModal } from '@/components/moderation/ContentModerationConfirmModal';
+import { ContentModerationTargetDialog, RETRY_WARNING } from '@/components/moderation/ContentModerationTargetDialog';
+import { useModeratedChanges, useModerationOpenSummary, useRetryHeldFiles } from '@/lib/hooks/useContentModeration';
 import { useAdminBadgesEnabled } from '@/lib/hooks/useNotifications';
 import {
   isTargetKind,
@@ -57,11 +59,15 @@ function ModerationContent() {
 
   const [kind, setKind] = useState<TargetKind | null>(null);
   const [selected, setSelected] = useState<ModerationTargetRef | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const retry = useRetryHeldFiles();
   const kindId = useId();
+  const tabsId = useId();
+  const tabRefs = useRef<Partial<Record<ModerationPageTab, HTMLButtonElement | null>>>({});
 
   const badgesEnabled = useAdminBadgesEnabled();
   const open = useModerationOpenSummary(badgesEnabled);
-  const { data: changes } = useModeratedChanges(1);
+  const { data: changes } = useModeratedChanges(1, restaurantId);
   const reviewCount = changes?.total ?? 0;
 
   const selectTab = (next: ModerationPageTab) => {
@@ -74,12 +80,42 @@ function ModerationContent() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
 
+  /** Flèches gauche et droite, Début et Fin : onglet voisin, sélectionné et focalisé. */
+  const onTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const index = TABS.findIndex((t) => t.value === tab);
+    const next = e.key === 'ArrowRight' ? (index + 1) % TABS.length
+      : e.key === 'ArrowLeft' ? (index - 1 + TABS.length) % TABS.length
+        : e.key === 'Home' ? 0
+          : e.key === 'End' ? TABS.length - 1
+            : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    selectTab(TABS[next].value);
+    tabRefs.current[TABS[next].value]?.focus();
+  };
+  const tabId = (value: ModerationPageTab) => `${tabsId}-tab-${value}`;
+  const panelId = `${tabsId}-panel`;
+
+  // « Tous les restaurants » garde l'onglet ouvert.
+  const tabParamValue = MODERATION_TAB_PARAMS[tab];
+  const allRestaurantsHref = tabParamValue ? `/moderation?onglet=${tabParamValue}` : '/moderation';
+
   const listKey = `${kind ?? 'all'}:${restaurantId ?? 'all'}`;
 
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-gray-900">Modération des contenus</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-xl font-bold text-gray-900">Modération des contenus</h2>
+          <button
+            type="button"
+            onClick={() => setRetrying(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50"
+          >
+            <RotateCw size={13} aria-hidden="true" />
+            Reprendre fichiers et e-mails
+          </button>
+        </div>
         <p className="text-sm text-gray-500 mt-0.5">
           Signalements des contenus publics (DSA) : TheResto décide de masquer ou non, avec un exposé des motifs envoyé à
           l&apos;auteur. Jamais d&apos;action automatique ; l&apos;identité d&apos;un signaleur ne s&apos;affiche qu&apos;à la demande.
@@ -89,7 +125,7 @@ function ModerationContent() {
             Contenus d&apos;
             <NextLink href={`/restaurants/${restaurantId}`} className="text-[#FF6B35] hover:underline">un restaurant</NextLink>
             {' · '}
-            <NextLink href="/moderation" className="text-gray-500 hover:underline">Tous les restaurants</NextLink>
+            <NextLink href={allRestaurantsHref} className="text-gray-500 hover:underline">Tous les restaurants</NextLink>
           </p>
         )}
       </div>
@@ -100,9 +136,16 @@ function ModerationContent() {
             {TABS.map((t) => (
               <button
                 key={t.value}
+                ref={(el) => {
+                  tabRefs.current[t.value] = el;
+                }}
+                id={tabId(t.value)}
                 type="button"
                 role="tab"
                 aria-selected={tab === t.value}
+                aria-controls={panelId}
+                tabIndex={tab === t.value ? 0 : -1}
+                onKeyDown={onTabKeyDown}
                 onClick={() => selectTab(t.value)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 ${
                   tab === t.value ? 'bg-[#FF6B35] text-white' : 'text-gray-600 bg-gray-50 hover:bg-gray-100'
@@ -111,21 +154,21 @@ function ModerationContent() {
                 {t.label}
                 {t.value === 'open' && open.total > 0 && (
                   <span
-                    aria-label={open.hasUrgent ? `${open.total} à traiter, dont au moins un urgent` : `${open.total} à traiter`}
                     data-urgent={open.hasUrgent ? 'true' : 'false'}
                     className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                       open.hasUrgent ? 'bg-red-500 text-white' : 'bg-gray-200 text-gray-700'
                     }`}
                   >
-                    {open.total > 99 ? '99+' : open.total}
+                    <span aria-hidden="true">{open.total > 99 ? '99+' : open.total}</span>
+                    <span className="sr-only">
+                      {open.hasUrgent ? `${open.total} à traiter, dont au moins un urgent` : `${open.total} à traiter`}
+                    </span>
                   </span>
                 )}
                 {t.value === 'review' && reviewCount > 0 && (
-                  <span
-                    aria-label={`${reviewCount} à revoir`}
-                    className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-gray-200 text-gray-700"
-                  >
-                    {reviewCount > 99 ? '99+' : reviewCount}
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-gray-200 text-gray-700">
+                    <span aria-hidden="true">{reviewCount > 99 ? '99+' : reviewCount}</span>
+                    <span className="sr-only">{`${reviewCount} à revoir`}</span>
                   </span>
                 )}
               </button>
@@ -150,11 +193,13 @@ function ModerationContent() {
           )}
         </div>
 
-        <div role="tabpanel">
+        <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab)}>
           {tab === 'open' && (
             <ContentModerationQueue key={listKey} kind={kind} restaurantId={restaurantId} onOpen={setSelected} />
           )}
-          {tab === 'review' && <ContentModerationReviewList onOpen={setSelected} />}
+          {tab === 'review' && (
+            <ContentModerationReviewList key={restaurantId ?? 'all'} restaurantId={restaurantId} onOpen={setSelected} />
+          )}
           {tab === 'history' && (
             <ContentModerationHistory key={listKey} kind={kind} restaurantId={restaurantId} onOpen={setSelected} />
           )}
@@ -166,6 +211,18 @@ function ModerationContent() {
           key={`${selected.kind}:${selected.id}:${selected.key}`}
           target={selected}
           onClose={() => setSelected(null)}
+        />
+      )}
+
+      {retrying && (
+        <ContentModerationConfirmModal
+          title="Reprendre fichiers et e-mails"
+          warning={RETRY_WARNING}
+          confirmLabel="Reprendre"
+          onConfirm={async (totpCode) => {
+            await retry.mutateAsync({ totpCode });
+          }}
+          onClose={() => setRetrying(false)}
         />
       )}
     </div>

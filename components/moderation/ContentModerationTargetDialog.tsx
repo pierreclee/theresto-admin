@@ -11,6 +11,7 @@ import {
   type ContentModerationDecisionMode,
 } from '@/components/moderation/ContentModerationDecisionModal';
 import { ContentModerationOutcomeBadge } from '@/components/moderation/ContentModerationHistory';
+import { useDialogFocus } from '@/components/moderation/ContentModerationParts';
 import {
   useModerationTarget,
   useProvisionalHide,
@@ -26,8 +27,10 @@ import {
   heldFileStateLabel,
   moderationReference,
   reasonFamilyLabel,
+  hasUnsettledFiles,
   reportReasonLabel,
   sanctionLabel,
+  showFilesRetry,
   targetLabel,
 } from '@/lib/utils/contentModeration';
 import type {
@@ -182,6 +185,10 @@ function ReportItem({ report }: { report: TargetReport }) {
   );
 }
 
+/** Avertissement de la reprise (fiche et en-tête de /moderation). */
+export const RETRY_WARNING =
+  'Reprend tout de suite les fichiers en attente ou en échec de tous les contenus masqués, et les e-mails de décision non envoyés (sinon repris automatiquement toutes les 10 minutes).';
+
 type Pending = { kind: 'provisional' } | { kind: 'retry' } | { kind: 'decide'; mode: ContentModerationDecisionMode };
 
 /**
@@ -191,10 +198,11 @@ type Pending = { kind: 'provisional' } | { kind: 'retry' } | { kind: 'decide'; m
  */
 export function ContentModerationTargetDialog({ target, onClose }: { target: ModerationTargetRef; onClose: () => void }) {
   const toast = useToast();
-  const { data: detail, error, isPending, refetch } = useModerationTarget(target);
+  const { data: detail, error, isPending } = useModerationTarget(target);
   const provisional = useProvisionalHide();
   const retry = useRetryHeldFiles();
   const [pending, setPending] = useState<Pending | null>(null);
+  const dialogRef = useDialogFocus<HTMLDivElement>();
 
   useEffect(() => {
     if (pending) return;
@@ -208,7 +216,8 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
   const canDecide = !!detail && (detail.openReportCount > 0 || detail.masking?.provisional === true);
   const canHide = !!detail && detail.exists && !detail.masking;
   const canSanction = !!detail && (!!detail.authorUserId || canSuspendRestaurant(detail));
-  const failedFiles = detail?.masking?.heldFiles.some((f) => f.state === 'failed') ?? false;
+  const unsettledFiles = hasUnsettledFiles(detail?.masking?.heldFiles);
+  const canRetry = !!detail && showFilesRetry(detail);
   const capture = detail ? latestCapture(detail) : null;
 
   return (
@@ -219,7 +228,9 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
           role="dialog"
           aria-modal="true"
           aria-label="Contenu signalé"
-          className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto"
+          ref={dialogRef}
+          tabIndex={-1}
+          className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] overflow-y-auto focus:outline-none"
         >
           <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
             <div className="min-w-0">
@@ -267,15 +278,24 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
                         </li>
                       ))}
                     </ul>
-                    {failedFiles && (
-                      <button
-                        type="button"
-                        onClick={() => setPending({ kind: 'retry' })}
-                        className="mt-2 px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50"
-                      >
-                        Réessayer
-                      </button>
-                    )}
+                  </Section>
+                )}
+
+                {canRetry && (
+                  <Section title="Fichiers et e-mails">
+                    <p className="text-xs text-gray-500">
+                      {unsettledFiles
+                        ? 'Des fichiers restent à traiter.'
+                        : 'Fichiers d’un masquage levé ou e-mails de décision éventuellement en attente.'}
+                      {' '}Repris automatiquement toutes les 10 minutes.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPending({ kind: 'retry' })}
+                      className="mt-2 px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50"
+                    >
+                      Reprendre fichiers et e-mails
+                    </button>
                   </Section>
                 )}
 
@@ -418,11 +438,11 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
 
       {pending?.kind === 'retry' && (
         <ContentModerationConfirmModal
-          title="Réessayer les fichiers"
-          warning="Reprend les fichiers en attente ou en échec de tous les contenus masqués, et les e-mails de décision non envoyés."
-          confirmLabel="Réessayer"
+          title="Reprendre fichiers et e-mails"
+          warning={RETRY_WARNING}
+          confirmLabel="Reprendre"
           onConfirm={async (totpCode) => {
-            await retry.mutateAsync({ totpCode });
+            await retry.mutateAsync({ target, totpCode });
           }}
           onClose={() => setPending(null)}
         />
@@ -437,10 +457,9 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
             onClose();
           }}
           onConflict={(message) => {
+            // La fiche est relue une fois par le hook de la décision (useDecideModeration).
             setPending(null);
             toast(message, 'error');
-            // Rejoint la relecture lancée par l'invalidation du hook (une seule lecture journalisée).
-            void refetch({ cancelRefetch: false });
           }}
           onClose={() => setPending(null)}
         />

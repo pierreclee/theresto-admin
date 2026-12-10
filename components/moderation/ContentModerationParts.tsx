@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import NextLink from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { actionErrorMessage } from '@/lib/api/actionResult';
@@ -103,4 +104,20 @@ export function ContentModerationPager({
 export function lastModerationPage(total: number, page: number): number {
   const last = Math.max(1, Math.ceil(total / MODERATION_PAGE_SIZE));
   return Math.min(page, last);
+}
+
+/**
+ * Focus d'une fenêtre : placé sur elle à l'ouverture (élément `tabIndex={-1}`), rendu à l'élément
+ * qui l'avait à la fermeture s'il est encore dans la page (bouton « Examiner », « Masquer »…).
+ */
+export function useDialogFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    ref.current?.focus();
+    return () => {
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
+  return ref;
 }

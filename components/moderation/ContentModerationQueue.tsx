@@ -11,15 +11,16 @@ import {
 } from '@/components/moderation/ContentModerationParts';
 import { useModerationQueue } from '@/lib/hooks/useContentModeration';
 import { formatInstant } from '@/lib/utils/restaurantAlerts';
-import { reportReasonLabel, targetLabel } from '@/lib/utils/contentModeration';
+import { isProvisionalHideOverdue, reportReasonLabel, targetLabel } from '@/lib/utils/contentModeration';
 import type { ModerationTargetRef, QueueItem, TargetKind } from '@/lib/types/contentModeration';
 
-/** Pastilles d'une cible : urgent, masquage (conservatoire ou décidé). */
+/** Pastilles d'une cible : urgent, masquage (conservatoire ou décidé), sans décision depuis plus de 72 h. */
 function QueueBadges({ item }: { item: QueueItem }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
       {item.urgent && <Badge label="Urgent" variant="error" size="sm" />}
       {item.masked && <Badge label={item.provisional ? 'Masqué (conservatoire)' : 'Masqué'} variant="warning" size="sm" />}
+      {item.masked && isProvisionalHideOverdue(item) && <Badge label="En retard" variant="error" size="sm" />}
     </span>
   );
 }

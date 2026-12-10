@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { TotpCodeField } from '@/components/shared/TotpCodeField';
 import { MODERATION_TOTP_HINT } from '@/components/moderation/ContentModerationConfirmModal';
+import { useDialogFocus } from '@/components/moderation/ContentModerationParts';
 import { ContentModerationWriteError, useDecideModeration } from '@/lib/hooks/useContentModeration';
 import {
   ACCOUNT_SANCTIONS,
@@ -38,6 +39,31 @@ const CONFIRM_LABELS: Record<ContentModerationDecisionMode, string> = {
   hide: 'Masquer',
   sanction: 'Masquer et sanctionner',
 };
+
+/**
+ * Effet annoncé de la décision, selon l'état de la fiche : contenu masqué (à titre conservatoire
+ * ou par une décision) et contenu encore existant.
+ */
+export function decisionEffectText(
+  mode: ContentModerationDecisionMode,
+  detail: Pick<TargetDetail, 'masking' | 'exists'>,
+): string {
+  const masking = detail.masking;
+  if (mode === 'reject') {
+    const notice = ' Chaque signaleur est prévenu de l’issue ; l’auteur ne reçoit rien.';
+    if (masking && !masking.provisional) return `Les signalements sont rejetés : le contenu reste masqué par la décision précédente.${notice}`;
+    if (masking?.provisional) return `Le masquage conservatoire est levé : le contenu est remis en ligne.${notice}`;
+    if (!detail.exists) return `Le contenu a déjà été supprimé : rien n’est remis en ligne.${notice}`;
+    return `Le contenu reste en ligne.${notice}`;
+  }
+  if (!detail.exists) {
+    return 'Le contenu a déjà été supprimé : la décision sera enregistrée, sans rien masquer. L’auteur ne reçoit l’exposé des motifs que si une sanction est prise ; chaque signaleur est prévenu de l’issue.';
+  }
+  const tail = " L'auteur reçoit l'exposé des motifs ; chaque signaleur est prévenu de l'issue, sans l'exposé.";
+  if (masking?.provisional) return `Le masquage conservatoire est confirmé : le contenu reste masqué partout sur TheResto.${tail}`;
+  if (masking) return `Le contenu est déjà masqué : il le reste.${tail}`;
+  return `Le contenu sera masqué partout sur TheResto.${tail}`;
+}
 
 const SANCTION_CHOICES: readonly ModerationSanction[] = ['user_warning', 'user_suspended', 'user_banned', 'restaurant_suspended'];
 
@@ -76,6 +102,7 @@ export function ContentModerationDecisionModal({
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
 
+  const dialogRef = useDialogFocus<HTMLDivElement>();
   const detailId = useId();
   const statementId = useId();
   const statementHelpId = useId();
@@ -158,7 +185,9 @@ export function ContentModerationDecisionModal({
         role="dialog"
         aria-modal="true"
         aria-label={TITLES[mode]}
-        className="relative bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90dvh] overflow-y-auto"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90dvh] overflow-y-auto focus:outline-none"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <div className="min-w-0">
@@ -177,11 +206,7 @@ export function ContentModerationDecisionModal({
         </div>
 
         <div className="p-5 space-y-4">
-          <p className="text-xs text-gray-600">
-            {hiding
-              ? "Le contenu sera masqué partout sur TheResto. L'auteur reçoit l'exposé des motifs ; chaque signaleur est prévenu de l'issue, sans l'exposé."
-              : 'Le contenu reste en ligne (un masquage conservatoire est levé). Chaque signaleur est prévenu de l’issue ; l’auteur ne reçoit rien.'}
-          </p>
+          <p className="text-xs text-gray-600" data-testid="moderation-decision-effect">{decisionEffectText(mode, detail)}</p>
 
           {hiding && (
             <>
