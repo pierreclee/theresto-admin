@@ -102,6 +102,20 @@ export function relativeTime(iso: string | null, now: number = Date.now()): stri
   });
 }
 
+/**
+ * Ancienneté affichée sous le titre. Pour les signalements à traiter, la date du flux est celle du
+ * plus récent (le flux ne donne pas le plus ancien) : on le dit, sans laisser croire que c'est
+ * l'ancienneté de la file.
+ */
+export function notificationWhen(
+  item: Pick<NotificationItem, 'kind' | 'occurredAt'>,
+  now: number = Date.now(),
+): string | null {
+  const when = relativeTime(item.occurredAt, now);
+  if (!when) return null;
+  return item.kind === 'content_report' ? `dernier signalement ${when}` : when;
+}
+
 /** Chemin interne sûr : « /… » sans « // » ni « /\ » ; sinon le tableau de bord. */
 export function safeHref(href: unknown): string {
   return typeof href === 'string' && /^\/(?![/\\])/.test(href) ? href : '/';

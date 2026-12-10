@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AlertOctagon, AlertTriangle, Bell, Info, RefreshCw, X } from 'lucide-react';
 import { useMarkNotificationsSeen, useNotifications } from '@/lib/hooks/useNotifications';
 import { useIsDesktop } from '@/components/SidebarDrawer';
-import { badgeText, bellLabel, notificationKey, notificationTitle, relativeTime } from '@/lib/utils/notifications';
+import { badgeText, bellLabel, notificationKey, notificationTitle, notificationWhen } from '@/lib/utils/notifications';
 import type { NotificationFeed, NotificationItem } from '@/lib/types/notifications';
 
 // Cloche de l'en-tête : ce qui reste « à traiter » (contrat docs/features/admin-notifications.md
@@ -24,7 +24,7 @@ const SEVERITY_STYLES: Record<string, { icon: React.ElementType; className: stri
 function NotificationRow({ item, onNavigate }: { item: NotificationItem; onNavigate: () => void }) {
   const style = SEVERITY_STYLES[item.severity] ?? SEVERITY_STYLES.info;
   const Icon = style.icon;
-  const when = relativeTime(item.occurredAt);
+  const when = notificationWhen(item);
   return (
     <li>
       <Link
