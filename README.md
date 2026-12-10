@@ -280,12 +280,15 @@ avec `components/users/ModerationModal.tsx`, modération des comptes).
 
 - **Page `/moderation`** (entrée « Modération » de la barre latérale, avec compteur) : onglets « À traiter »
   (signalements ouverts regroupés par contenu, urgents en tête, repère rouge), « À revoir » (contenus modifiés
-  par leur auteur après un masquage : ancienne et nouvelle valeur, « Vu » ou « Rouvrir la fiche ») et
-  « Historique » (décisions prises) ; filtre par type de contenu ; `?onglet=revoir|historique` (liens de la
-  cloche : `content_report`, `moderated_content_changed`, `provisional_hide_overdue`) et `?restaurant=<id>`
-  (contenus d'un seul restaurant).
-- **Fiche d'un contenu :** état actuel et capture prise au signalement, fichiers en quarantaine (« Réessayer »
-  en cas d'échec), contexte (restaurant, auteur, messages précédents d'une conversation), signalements (motif,
+  par leur auteur après un masquage, 30 derniers jours comme la cloche : ancienne et nouvelle valeur, « Vu »
+  ou « Rouvrir la fiche ») et « Historique » (décisions prises) ; pastille « En retard » sur un masquage
+  conservatoire sans décision depuis plus de 72 h ; filtre par type de contenu ; `?onglet=revoir|historique`
+  (liens de la cloche : `content_report`, `moderated_content_changed`, `provisional_hide_overdue`) et
+  `?restaurant=<id>` (contenus d'un seul restaurant, « À revoir » compris). Bouton « Reprendre fichiers et
+  e-mails » dans l'en-tête (action `retryHeldFiles`, TOTP) ; la reprise se fait aussi automatiquement.
+- **Fiche d'un contenu :** état actuel et capture prise au signalement, fichiers en quarantaine, « Reprendre
+  fichiers et e-mails » (fichiers encore à traiter, ou décision de moins de 30 jours : après un rejet, la
+  fiche ne rend plus les fichiers du masquage levé), contexte (restaurant, auteur, messages précédents d'une conversation), signalements (motif,
   explication, canal, date) et décisions passées.
 - **Actions :** « Masquer à titre conservatoire » ; décision motivée « Rejeter », « Masquer » ou « Masquer et
   sanctionner » : fondement (contenu illicite ou règles de la plateforme) et précision, exposé des motifs
@@ -294,6 +297,9 @@ avec `components/users/ModerationModal.tsx`, modération des comptes).
   bannissement du compte auteur, désactivés sans compte auteur ; suspension du restaurant pour son propre
   contenu), case « J'ai vérifié le contenu et les signalements ». Un nouveau signalement arrivé pendant la
   décision la refuse (conflit) : la fiche est rechargée.
+- **Lectures journalisées :** la fiche (`admin_moderation_target`) n'est jamais gardée en cache ni relue
+  d'elle-même : après une écriture, elle est seulement marquée périmée, et relue une fois après un masquage
+  conservatoire, une reprise depuis la fiche ou un conflit.
 - **TOTP :** toute écriture (masquage, décision, « Vu », reprise des fichiers) exige un code TOTP saisi dans la
   modale, vérifié dans le navigateur puis revérifié côté serveur (facteur de moins de 5 minutes, `mfa-required`
   sinon).
