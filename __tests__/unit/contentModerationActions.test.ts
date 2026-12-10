@@ -166,14 +166,29 @@ describe('file « À traiter » et « Historique »', () => {
       error: null,
     });
     const result = await listModerationQueue({ tab: 'history', page: 1 });
-    expect(rpc).toHaveBeenCalledWith('admin_moderation_queue', expect.objectContaining({
-      p_tab: 'history', p_offset: 0, p_kind: null, p_restaurant_id: null,
-    }));
+    expect(rpc).toHaveBeenCalledWith('admin_moderation_queue', {
+      p_tab: 'history', p_limit: 25, p_offset: 0, p_kind: null, p_restaurant_id: null, ...ADMIN, p_outcome: null,
+    });
     expect(result).toMatchObject({
       ok: true,
       data: { tab: 'history', total: 1, items: [{ decisionId: 'd1', restaurantName: null, sanction: 'restaurant_suspended', reportCount: 3 }] },
     });
     expect(JSON.stringify(result)).not.toContain('NE-DOIT-PAS-SORTIR');
+  });
+
+  it('historique filtré par résultat : p_outcome en dernier ; jamais pour « À traiter »', async () => {
+    rpc.mockResolvedValue({ data: { total: 0, items: [] }, error: null });
+    await listModerationQueue({ tab: 'history', page: 1, outcome: 'rejected' });
+    const args = rpc.mock.calls[0][1] as Record<string, unknown>;
+    expect(args).toEqual(expect.objectContaining({ p_tab: 'history', p_outcome: 'rejected' }));
+    expect(Object.keys(args).at(-1)).toBe('p_outcome');
+    rpc.mockClear();
+    await listModerationQueue({ tab: 'open', page: 1, outcome: 'hidden' });
+    expect(rpc.mock.calls[0][1]).not.toHaveProperty('p_outcome');
+    rpc.mockClear();
+    await expect(listModerationQueue({ tab: 'history', page: 1, outcome: 'restored' as never }))
+      .resolves.toMatchObject({ ok: false, code: 'invalid-argument' });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('onglet, type ou restaurant invalides : refus sans appel ; page invalide → 1', async () => {

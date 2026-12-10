@@ -12,7 +12,7 @@ import {
 import { useModerationQueue } from '@/lib/hooks/useContentModeration';
 import { formatInstant } from '@/lib/utils/restaurantAlerts';
 import { groundLabel, outcomeLabel, sanctionLabel, targetLabel } from '@/lib/utils/contentModeration';
-import type { HistoryItem, ModerationTargetRef, TargetKind } from '@/lib/types/contentModeration';
+import type { HistoryItem, ModerationOutcome, ModerationTargetRef, TargetKind } from '@/lib/types/contentModeration';
 
 export function ContentModerationOutcomeBadge({ outcome, targetGone }: { outcome: string; targetGone?: boolean }) {
   if (outcome === 'hidden' && targetGone) return <Badge label="Masqué (déjà supprimé)" variant="gray" size="sm" />;
@@ -30,18 +30,24 @@ function groundText(item: HistoryItem): string {
   return item.groundDetail ? `${groundLabel(item.ground)} (${item.groundDetail})` : groundLabel(item.ground);
 }
 
-/** Onglet « Historique » : décisions, plus récentes d'abord. Ni texte ni identité de personne. */
+/**
+ * Onglet « Historique » : décisions, plus récentes d'abord, filtrées par résultat (`outcome`).
+ * Ni texte ni identité de personne.
+ */
 export function ContentModerationHistory({
   kind,
   restaurantId,
+  outcome = null,
   onOpen,
 }: {
   kind: TargetKind | null;
   restaurantId: string | null;
+  outcome?: ModerationOutcome | null;
   onOpen: (target: ModerationTargetRef) => void;
 }) {
   const [page, setPage] = useState(1);
-  const { data, error, isPending, isFetching, isPlaceholderData } = useModerationQueue('history', page, kind, restaurantId);
+  const { data, error, isPending, isFetching, isPlaceholderData } =
+    useModerationQueue('history', page, kind, restaurantId, outcome);
   const items = data?.tab === 'history' ? data.items : [];
   const total = data?.total ?? 0;
   const last = data && !isPlaceholderData ? lastModerationPage(total, page) : page;
@@ -55,7 +61,7 @@ export function ContentModerationHistory({
           isPending={isPending}
           isEmpty={items.length === 0}
           isFetching={isFetching}
-          emptyText="Aucune décision."
+          emptyText={outcome === 'hidden' ? 'Aucun contenu masqué.' : outcome === 'rejected' ? 'Aucun signalement rejeté.' : 'Aucune décision.'}
           errorText="Impossible de charger l'historique."
         >
           <ul aria-label="Décisions" className="md:hidden space-y-3">

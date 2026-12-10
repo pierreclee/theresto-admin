@@ -158,6 +158,8 @@ import {
   defaultGround,
   mainReportReason,
   moderationTabFromParam,
+  OUTCOME_FILTER_PARAMS,
+  outcomeFilterFromParam,
   provisionalHideToast,
   retryHeldFilesToast,
   targetLabel,
@@ -238,5 +240,15 @@ describe('reprise et retard', () => {
     // Rejet : masquage levé, fichiers plus lus dans la fiche ; la décision récente suffit.
     expect(showFilesRetry({ masking: null, decisions: [{ createdAt: hours(1) }] }, NOW)).toBe(true);
     expect(showFilesRetry({ masking: null, decisions: [{ createdAt: hours(31 * 24) }] }, NOW)).toBe(false);
+  });
+});
+
+describe('filtre de l’historique par résultat', () => {
+  it('?resultat=masque|rejete ↔ hidden|rejected ; autre valeur : toutes', () => {
+    expect(outcomeFilterFromParam('masque')).toBe('hidden');
+    expect(outcomeFilterFromParam('rejete')).toBe('rejected');
+    expect(outcomeFilterFromParam('restored')).toBeNull();
+    expect(outcomeFilterFromParam(null)).toBeNull();
+    expect(OUTCOME_FILTER_PARAMS).toEqual({ hidden: 'masque', rejected: 'rejete' });
   });
 });

@@ -15,11 +15,14 @@ import {
   isTargetKind,
   MODERATION_TAB_PARAMS,
   moderationTabFromParam,
+  OUTCOME_FILTER_LABELS,
+  OUTCOME_FILTER_PARAMS,
+  outcomeFilterFromParam,
   TARGET_KIND_LABELS,
   TARGET_KINDS,
   type ModerationPageTab,
 } from '@/lib/utils/contentModeration';
-import type { ModerationTargetRef, TargetKind } from '@/lib/types/contentModeration';
+import type { ModerationOutcome, ModerationTargetRef, TargetKind } from '@/lib/types/contentModeration';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,7 +34,8 @@ const TABS: { value: ModerationPageTab; label: string }[] = [
 
 /**
  * Modération des contenus (DSA). `?onglet=revoir|historique` (lien de la cloche),
- * `?restaurant=<id>` (contenus d'un restaurant seul).
+ * `?restaurant=<id>` (contenus d'un restaurant seul), `?resultat=masque|rejete` (historique filtré
+ * par résultat).
  */
 export default function ModerationPage() {
   return (
@@ -48,6 +52,7 @@ function ModerationContent() {
   const tabParam = searchParams.get('onglet');
   const restaurantParam = searchParams.get('restaurant');
   const restaurantId = restaurantParam && UUID.test(restaurantParam) ? restaurantParam.toLowerCase() : null;
+  const outcome = outcomeFilterFromParam(searchParams.get('resultat'));
 
   // Onglet tiré de l'adresse ; un nouveau lien (cloche) le change même si la page est déjà ouverte.
   const [tab, setTab] = useState<ModerationPageTab>(() => moderationTabFromParam(tabParam));
@@ -62,6 +67,7 @@ function ModerationContent() {
   const [retrying, setRetrying] = useState(false);
   const retry = useRetryHeldFiles();
   const kindId = useId();
+  const outcomeId = useId();
   const tabsId = useId();
   const tabRefs = useRef<Partial<Record<ModerationPageTab, HTMLButtonElement | null>>>({});
 
@@ -70,14 +76,29 @@ function ModerationContent() {
   const { data: changes } = useModeratedChanges(1, restaurantId);
   const reviewCount = changes?.total ?? 0;
 
-  const selectTab = (next: ModerationPageTab) => {
-    setTab(next);
+  const replaceParams = (update: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
-    const value = MODERATION_TAB_PARAMS[next];
-    if (value) params.set('onglet', value);
-    else params.delete('onglet');
+    update(params);
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
+
+  const selectTab = (next: ModerationPageTab) => {
+    setTab(next);
+    replaceParams((params) => {
+      const value = MODERATION_TAB_PARAMS[next];
+      if (value) params.set('onglet', value);
+      else params.delete('onglet');
+      // Le filtre par résultat ne vaut que pour l'historique.
+      if (next !== 'history') params.delete('resultat');
+    });
+  };
+
+  const selectOutcome = (next: ModerationOutcome | null) => {
+    replaceParams((params) => {
+      if (next) params.set('resultat', OUTCOME_FILTER_PARAMS[next]);
+      else params.delete('resultat');
+    });
   };
 
   /** Flèches gauche et droite, Début et Fin : onglet voisin, sélectionné et focalisé. */
@@ -101,6 +122,7 @@ function ModerationContent() {
   const allRestaurantsHref = tabParamValue ? `/moderation?onglet=${tabParamValue}` : '/moderation';
 
   const listKey = `${kind ?? 'all'}:${restaurantId ?? 'all'}`;
+  const historyKey = `${listKey}:${outcome ?? 'all'}`;
 
   return (
     <div className="space-y-5">
@@ -176,7 +198,23 @@ function ModerationContent() {
           </div>
 
           {tab !== 'review' && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {tab === 'history' && (
+                <>
+                  <label htmlFor={outcomeId} className="text-xs text-gray-500">Résultat</label>
+                  <select
+                    id={outcomeId}
+                    value={outcome ? OUTCOME_FILTER_PARAMS[outcome] : ''}
+                    onChange={(e) => selectOutcome(outcomeFilterFromParam(e.target.value))}
+                    className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white"
+                  >
+                    <option value="">Tous</option>
+                    {(['hidden', 'rejected'] as const).map((o) => (
+                      <option key={o} value={OUTCOME_FILTER_PARAMS[o]}>{OUTCOME_FILTER_LABELS[o]}</option>
+                    ))}
+                  </select>
+                </>
+              )}
               <label htmlFor={kindId} className="text-xs text-gray-500">Type</label>
               <select
                 id={kindId}
@@ -201,7 +239,13 @@ function ModerationContent() {
             <ContentModerationReviewList key={restaurantId ?? 'all'} restaurantId={restaurantId} onOpen={setSelected} />
           )}
           {tab === 'history' && (
-            <ContentModerationHistory key={listKey} kind={kind} restaurantId={restaurantId} onOpen={setSelected} />
+            <ContentModerationHistory
+              key={historyKey}
+              kind={kind}
+              restaurantId={restaurantId}
+              outcome={outcome}
+              onOpen={setSelected}
+            />
           )}
         </div>
       </div>

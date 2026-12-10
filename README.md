@@ -282,7 +282,9 @@ avec `components/users/ModerationModal.tsx`, modération des comptes).
   (signalements ouverts regroupés par contenu, urgents en tête, repère rouge), « À revoir » (contenus modifiés
   par leur auteur après un masquage, 30 derniers jours comme la cloche : ancienne et nouvelle valeur, « Vu »
   ou « Rouvrir la fiche ») et « Historique » (décisions prises) ; pastille « En retard » sur un masquage
-  conservatoire sans décision depuis plus de 72 h ; filtre par type de contenu ; `?onglet=revoir|historique`
+  conservatoire sans décision depuis plus de 72 h ; filtre par type de contenu ; dans l'historique, filtre par
+  résultat (« Masqués », « Rejetés » : `p_outcome` de `admin_moderation_queue`, passé pour cet onglet seulement ;
+  `?resultat=masque|rejete`, retiré en quittant l'onglet) ; `?onglet=revoir|historique`
   (liens de la cloche : `content_report`, `moderated_content_changed`, `provisional_hide_overdue`) et
   `?restaurant=<id>` (contenus d'un seul restaurant, « À revoir » compris). Bouton « Reprendre fichiers et
   e-mails » dans l'en-tête (action `retryHeldFiles`, TOTP) ; la reprise se fait aussi automatiquement.

@@ -21,6 +21,7 @@ import {
   retryHeldFilesToast,
 } from '@/lib/utils/contentModeration';
 import type {
+  ModerationOutcome,
   ModerationQueueTab,
   ModerationTargetRef,
   RetryHeldFilesResult,
@@ -42,24 +43,36 @@ function readFailure(error: unknown): never {
   throw new ActionError('Session expirée. Reconnectez-vous puis rechargez la page.', 'unauthenticated');
 }
 
-const queueKey = (tab: ModerationQueueTab, kind: TargetKind | null, restaurantId: string | null, page: number) =>
-  [...CONTENT_MODERATION_QUERY_KEY, 'queue', tab, kind, restaurantId, page] as const;
+const queueKey = (
+  tab: ModerationQueueTab,
+  kind: TargetKind | null,
+  restaurantId: string | null,
+  page: number,
+  outcome: ModerationOutcome | null = null,
+) => [...CONTENT_MODERATION_QUERY_KEY, 'queue', tab, kind, restaurantId, page, outcome] as const;
 
-/** Onglets « À traiter » (`open`) et « Historique » (`history`), pages à partir de 1. */
+/**
+ * Onglets « À traiter » (`open`) et « Historique » (`history`), pages à partir de 1 ; `outcome` :
+ * résultat des décisions de l'historique (ignoré pour `open`).
+ */
 export function useModerationQueue(
   tab: ModerationQueueTab,
   page: number,
   kind: TargetKind | null = null,
   restaurantId: string | null = null,
+  outcome: ModerationOutcome | null = null,
 ) {
+  const result = tab === 'history' ? outcome : null;
   return useQuery({
-    queryKey: queueKey(tab, kind, restaurantId, page),
-    queryFn: () => unwrapAction(listModerationQueue({ tab, page, kind, restaurantId })).catch(readFailure),
+    queryKey: queueKey(tab, kind, restaurantId, page, result),
+    queryFn: () => unwrapAction(listModerationQueue({ tab, page, kind, restaurantId, outcome: result })).catch(readFailure),
     staleTime: 30 * 1000,
     // Page précédente gardée seulement pendant un changement de page du même onglet et des mêmes filtres.
     placeholderData: (previous, previousQuery) => {
       const k = previousQuery?.queryKey;
-      return k && k[2] === tab && k[3] === kind && k[4] === restaurantId ? keepPreviousData(previous) : undefined;
+      return k && k[2] === tab && k[3] === kind && k[4] === restaurantId && k[6] === result
+        ? keepPreviousData(previous)
+        : undefined;
     },
   });
 }

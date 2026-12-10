@@ -305,7 +305,8 @@ function pickTargetDetail(raw: unknown, ref: ModerationTargetRef): TargetDetail 
 
 /**
  * Onglets « À traiter » (`open` : urgents d'abord, puis le plus ancien) et « Historique »
- * (`history` : décisions, plus récentes d'abord), MODERATION_PAGE_SIZE par page (à partir de 1).
+ * (`history` : décisions, plus récentes d'abord, filtrées par `outcome` : `hidden` ou `rejected`),
+ * MODERATION_PAGE_SIZE par page (à partir de 1).
  * Sans donnée personnelle (ni texte ni identité) : la RPC n'écrit pas de journal.
  */
 export async function listModerationQueue(input: ModerationQueueInput): Promise<ActionResult<ModerationQueuePage>> {
@@ -316,6 +317,8 @@ export async function listModerationQueue(input: ModerationQueueInput): Promise<
   if (kind !== null && !isTargetKind(kind)) return invalid('Type de contenu inconnu.');
   const restaurantId = input.restaurantId ?? null;
   if (restaurantId !== null && (typeof restaurantId !== 'string' || !UUID.test(restaurantId))) return notFound();
+  const outcome = input.outcome ?? null;
+  if (outcome !== null && outcome !== 'hidden' && outcome !== 'rejected') return invalid('Résultat inconnu.');
   const page = Number.isInteger(input.page) && input.page >= 1 ? input.page : 1;
 
   const db = await getAdminClient();
@@ -327,6 +330,8 @@ export async function listModerationQueue(input: ModerationQueueInput): Promise<
     p_restaurant_id: restaurantId,
     p_admin_id: admin.id,
     p_admin_email: admin.email ?? null,
+    // Dernier paramètre (DEFAULT NULL), passé seulement pour l'historique (sans effet sur `open`).
+    ...(tab === 'history' ? { p_outcome: outcome } : {}),
   });
   if (error) return dbFailure(error, 'Impossible de charger la file de modération.');
   const json = object(data) ?? {};

@@ -279,6 +279,8 @@ export interface ModerationQueueInput {
   page: number;
   kind?: TargetKind | null;
   restaurantId?: string | null;
+  /** Onglet `history` seulement : décisions de ce résultat (NULL : toutes). */
+  outcome?: ModerationOutcome | null;
 }
 
 /** Décision complète transmise à decideModeration. */

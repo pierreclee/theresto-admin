@@ -181,4 +181,18 @@ describe('fiche relue après une écriture', () => {
       await expect(result.current.file.mutateAsync({ ...target })).rejects.toMatchObject({ message: 'Fichier introuvable.' });
     });
   });
+
+  it('historique filtré par résultat transmis ; ignoré pour « À traiter »', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    listQueue.mockResolvedValue({ ok: true, data: { tab: 'history', total: 0, items: [] } });
+    renderHook(() => useModerationQueue('history', 1, null, null, 'hidden'), { wrapper });
+    await waitFor(() => expect(listQueue).toHaveBeenCalledWith({ tab: 'history', page: 1, kind: null, restaurantId: null, outcome: 'hidden' }));
+    listQueue.mockClear();
+    listQueue.mockResolvedValue({ ok: true, data: { tab: 'open', total: 0, items: [] } });
+    renderHook(() => useModerationQueue('open', 1, null, null, 'hidden'), { wrapper });
+    await waitFor(() => expect(listQueue).toHaveBeenCalledWith({ tab: 'open', page: 1, kind: null, restaurantId: null, outcome: null }));
+  });
 });

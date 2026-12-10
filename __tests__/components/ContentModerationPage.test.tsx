@@ -24,8 +24,8 @@ jest.mock('next/link', () => ({
 }));
 jest.mock('@/lib/hooks/useNotifications', () => ({ useAdminBadgesEnabled: () => true }));
 jest.mock('@/lib/hooks/useContentModeration', () => ({
-  useModerationQueue: (tab: string, page: number, kind: string | null, restaurantId: string | null) =>
-    queueHook(tab, page, kind, restaurantId),
+  // Arguments transmis tels quels : l'historique passe aussi le résultat (5e argument).
+  useModerationQueue: (...args: unknown[]) => queueHook(...args),
   useModeratedChanges: (page: number, restaurantId: string | null) => changesHook(page, restaurantId),
   useModerationOpenSummary: () => openSummary,
   useModerationTarget: () => ({ data: undefined, isPending: true }),
@@ -144,9 +144,41 @@ describe('Page /moderation', () => {
     render(<ModerationPage />);
     fireEvent.click(screen.getByRole('tab', { name: /Historique/ }));
     expect(screen.getByRole('tab', { name: /Historique/ })).toHaveAttribute('aria-selected', 'true');
-    expect(queueHook).toHaveBeenCalledWith('history', 1, null, null);
+    expect(queueHook).toHaveBeenCalledWith('history', 1, null, null, null);
     expect(screen.getAllByText('Contraire à nos conditions (article 13.4)').length).toBeGreaterThan(0);
     expect(replace).toHaveBeenCalledWith('/moderation?onglet=historique', { scroll: false });
+  });
+
+  it('historique filtré par résultat : ?resultat=masque lu, sélecteur dans l’adresse', () => {
+    searchParams = new URLSearchParams('onglet=historique&resultat=masque');
+    render(<ModerationPage />);
+    expect(queueHook).toHaveBeenCalledWith('history', 1, null, null, 'hidden');
+    const select = screen.getByLabelText('Résultat');
+    expect(select).toHaveValue('masque');
+    fireEvent.change(select, { target: { value: 'rejete' } });
+    expect(replace).toHaveBeenLastCalledWith('/moderation?onglet=historique&resultat=rejete', { scroll: false });
+    fireEvent.change(select, { target: { value: '' } });
+    expect(replace).toHaveBeenLastCalledWith('/moderation?onglet=historique', { scroll: false });
+  });
+
+  it('?resultat=rejete : historique des rejets ; valeur inconnue : toutes les décisions', () => {
+    searchParams = new URLSearchParams('onglet=historique&resultat=rejete');
+    const { unmount } = render(<ModerationPage />);
+    expect(queueHook).toHaveBeenLastCalledWith('history', 1, null, null, 'rejected');
+    unmount();
+    searchParams = new URLSearchParams('onglet=historique&resultat=nimporte');
+    render(<ModerationPage />);
+    expect(queueHook).toHaveBeenLastCalledWith('history', 1, null, null, null);
+    expect(screen.getByLabelText('Résultat')).toHaveValue('');
+  });
+
+  it('sélecteur de résultat absent hors de l’historique ; quitter l’historique retire le filtre', () => {
+    searchParams = new URLSearchParams('onglet=historique&resultat=masque');
+    render(<ModerationPage />);
+    fireEvent.click(screen.getByRole('tab', { name: /À traiter/ }));
+    expect(replace).toHaveBeenLastCalledWith('/moderation', { scroll: false });
+    expect(screen.queryByLabelText('Résultat')).toBeNull();
+    expect(queueHook).toHaveBeenLastCalledWith('open', 1, null, null);
   });
 
   it('filtre par type transmis à la file', () => {

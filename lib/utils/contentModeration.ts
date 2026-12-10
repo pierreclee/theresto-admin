@@ -6,6 +6,7 @@
 import type {
   HeldFileState,
   ModerationGround,
+  ModerationOutcome,
   ModerationSanction,
   ReasonFamily,
   ReportPriority,
@@ -345,6 +346,24 @@ export const MODERATION_TAB_PARAMS: Record<ModerationPageTab, string | null> = {
   open: null,
   review: 'revoir',
   history: 'historique',
+};
+
+/** Filtre de l'historique par résultat : `?resultat=masque|rejete` ; à défaut, toutes les décisions. */
+export const OUTCOME_FILTER_PARAMS: Record<ModerationOutcome, string> = {
+  hidden: 'masque',
+  rejected: 'rejete',
+};
+
+export function outcomeFilterFromParam(param: string | null): ModerationOutcome | null {
+  if (param === 'masque') return 'hidden';
+  if (param === 'rejete') return 'rejected';
+  return null;
+}
+
+/** Libellés du sélecteur de résultat de l'historique. */
+export const OUTCOME_FILTER_LABELS: Record<ModerationOutcome, string> = {
+  hidden: 'Masqués',
+  rejected: 'Rejetés',
 };
 
 /** Motif principal d'une fiche : le plus fréquent parmi les signalements ouverts (sinon tous). */
