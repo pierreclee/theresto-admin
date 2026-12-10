@@ -255,3 +255,22 @@ export interface AckModeratedChangeResult {
   moderatedContentId: string;
   changeReviewedAt: string | null;
 }
+
+/** Réponse de listModerationQueue, selon l'onglet demandé. */
+export type ModerationQueuePage =
+  | ({ tab: 'open' } & Page<QueueItem>)
+  | ({ tab: 'history' } & Page<HistoryItem>);
+
+export interface ModerationQueueInput {
+  tab: ModerationQueueTab;
+  /** Page à partir de 1 (MODERATION_PAGE_SIZE lignes). */
+  page: number;
+  kind?: TargetKind | null;
+  restaurantId?: string | null;
+}
+
+/** Décision complète transmise à decideModeration. */
+export interface DecideModerationInput extends ModerationTargetRef, DecisionInput {
+  /** expected_token de la fiche (getModerationTarget), renvoyé tel quel. */
+  expectedToken: string;
+}

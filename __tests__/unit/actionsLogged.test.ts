@@ -39,6 +39,30 @@ const EXEMPT: Record<string, string> = {
   setRestaurantPrivatizationRateAction: 'journalisée par l Edge Function commission-settings',
   setLateDeclarationCommissionRuleAction:
     'journalisée par l Edge Function commission-settings (set_late_declaration_commission_rule)',
+  // contentModeration.ts : les RPC admin_moderation_* et admin_* de la modération écrivent
+  // elles-mêmes platform_logs, dans la même transaction (contrat docs/features/content-moderation.md
+  // §16, dépôt theresto_app) ; les écritures passent par l Edge Function content-moderation (§17)
+  listModerationQueue:
+    'RPC admin_moderation_queue : cibles, motifs et nombres, ni texte ni identité (aucun journal par contrat) ; '
+    + 'la fiche ouverte ensuite est journalisée par admin_moderation_target',
+  listModeratedChanges:
+    'identifiants, types et dates de moderated_contents (jamais held_value), ni texte ni identité ; '
+    + 'la fiche ouverte ensuite est journalisée par admin_moderation_target',
+  getModerationTarget:
+    'journalisée par la RPC admin_moderation_target (view_moderation_target), même transaction',
+  revealReporterIdentity:
+    'journalisée par la RPC admin_moderation_reporter_identity (view_reporter_identity, sans l identité), même transaction',
+  acknowledgeModeratedChange:
+    'journalisée par la RPC admin_ack_moderated_change (ack_moderated_change), même transaction',
+  provisionalHide:
+    'journalisée par l Edge Function content-moderation, via la RPC admin_provisional_hide (provisional_hide), '
+    + 'même transaction que le masquage',
+  decideModeration:
+    'journalisée par l Edge Function content-moderation, via la RPC admin_decide_moderation (decide_moderation), '
+    + 'même transaction que la décision',
+  retryHeldFiles:
+    'journalisée par l Edge Function content-moderation (retry_moderation_files), écrit avant la reprise : '
+    + 'refusée (503) si le journal échoue',
   // customerBlocks.ts : les RPC admin_* écrivent elles-mêmes platform_logs, dans la même
   // transaction (migration 20261222110000_crm_customer_blocklist.sql, section 7, dépôt theresto_app)
   listCustomerBlocksAction: 'journalisée par la RPC admin_customer_blocks (customer_blocks_viewed), même transaction',
