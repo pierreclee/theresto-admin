@@ -113,6 +113,18 @@ describe('ContentModerationTargetDialog', () => {
     expect(screen.getByText(/jeanne@example.com/)).toBeInTheDocument();
   });
 
+  it('compteur de signalements ouverts accordé ; références distinctes et nommées', () => {
+    targetHook.mockReturnValue(loaded(detail({ openReportCount: 1 })));
+    const { unmount } = render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    expect(screen.getByText('Signalements (1 ouvert)')).toBeInTheDocument();
+    expect(screen.getByText(/Réf. du contenu : [0-9A-F]{8}/)).toBeInTheDocument();
+    expect(screen.getByText(/Réf. de l’accusé de réception : [0-9A-F]{8}/)).toBeInTheDocument();
+    unmount();
+    targetHook.mockReturnValue(loaded(detail({ openReportCount: 3 })));
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    expect(screen.getByText('Signalements (3 ouverts)')).toBeInTheDocument();
+  });
+
   it('contenu actuel, capture et liens de contexte', () => {
     targetHook.mockReturnValue(loaded(detail({ changedSinceCapture: true })));
     render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);

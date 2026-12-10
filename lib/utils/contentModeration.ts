@@ -193,8 +193,11 @@ export function channelLabel(channel: string): string {
   return CHANNEL_LABELS[channel] ?? 'Canal inconnu';
 }
 
-/** Référence affichée d'un signalement ou d'une décision (8 premiers caractères en majuscules). */
+/** Référence affichée d'un contenu, d'un accusé de réception ou d'une décision (8 premiers caractères en majuscules). */
 export const moderationReference = (id: string) => id.slice(0, 8).toUpperCase();
+
+/** Libellé du nombre de signalements ouverts de la fiche : « 0 ouvert », « 1 ouvert », « 2 ouverts ». */
+export const openReportsLabel = (n: number) => `${n} ${n > 1 ? 'ouverts' : 'ouvert'}`;
 
 // ─── Exposé des motifs prérempli (art. 17 DSA), toujours modifiable ──────────────
 

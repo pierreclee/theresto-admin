@@ -17,6 +17,7 @@ import {
   groundDetailError,
   heldFileStateLabel,
   moderationReference,
+  openReportsLabel,
   reportReasonLabel,
   sanctionLabel,
   statementError,
@@ -78,6 +79,10 @@ describe('sanctions et états', () => {
     expect(heldFileStateLabel('failed')).toBe('En échec');
     expect(heldFileStateLabel('held')).toBe('En quarantaine');
     expect(heldFileStateLabel('x')).toBe('État inconnu');
+  });
+
+  it('signalements ouverts : accord', () => {
+    expect([0, 1, 2, 5].map(openReportsLabel)).toEqual(['0 ouvert', '1 ouvert', '2 ouverts', '5 ouverts']);
   });
 
   it('référence : 8 premiers caractères en majuscules', () => {

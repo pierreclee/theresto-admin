@@ -27,6 +27,7 @@ import {
   groundLabel,
   heldFileStateLabel,
   moderationReference,
+  openReportsLabel,
   reasonFamilyLabel,
   hasTargetFile,
   liftedReasonLabel,
@@ -250,7 +251,7 @@ function ReportItem({ report }: { report: TargetReport }) {
       {report.explanation && <p className="text-gray-700 whitespace-pre-wrap break-words">{report.explanation}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-gray-500">
-          {channelLabel(report.channel)} · {formatInstant(report.createdAt)} · réf. {moderationReference(report.id)}
+          {channelLabel(report.channel)} · {formatInstant(report.createdAt)} · Réf. de l’accusé de réception : {moderationReference(report.id)}
         </p>
         {!identity && (
           <button
@@ -318,7 +319,7 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
           <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
             <div className="min-w-0">
               <h3 className="text-sm font-semibold text-gray-900">{targetLabel(target)}</h3>
-              <p className="text-xs text-gray-400">réf. {moderationReference(target.id)}</p>
+              <p className="text-xs text-gray-400">Réf. du contenu : {moderationReference(target.id)}</p>
             </div>
             <button
               type="button"
@@ -456,7 +457,7 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
                   )}
                 </Section>
 
-                <Section title={`Signalements (${detail.openReportCount} ouverts)`}>
+                <Section title={`Signalements (${openReportsLabel(detail.openReportCount)})`}>
                   {detail.reports.length === 0 ? (
                     <p className="text-sm text-gray-400">Aucun signalement.</p>
                   ) : (
@@ -481,7 +482,7 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
                             {d.sanction !== 'none' && <span className="text-gray-700">· {sanctionLabel(d.sanction)}</span>}
                           </div>
                           <p className="text-xs text-gray-500 break-words">
-                            {formatInstant(d.createdAt)}{d.decidedByEmail ? ` · ${d.decidedByEmail}` : ''} · réf. {moderationReference(d.decisionId)}
+                            {formatInstant(d.createdAt)}{d.decidedByEmail ? ` · ${d.decidedByEmail}` : ''} · Réf. de la décision : {moderationReference(d.decisionId)}
                           </p>
                           <details>
                             <summary className="text-xs text-gray-500 cursor-pointer">Exposé des motifs</summary>
