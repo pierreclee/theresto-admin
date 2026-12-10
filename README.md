@@ -213,6 +213,41 @@ Contrat : `docs/features/ontime-tracking.md` du dépôt theresto_app. Server Act
 - **`/config` :** interrupteur des sanctions automatiques ; l'allumer exige de cocher « les CGV 1.2
   (article 7.4 bis) sont publiées et en vigueur » (refusé aussi par l'action serveur sans `confirmCgv`).
 
+## Clients bloqués (liste noire du CRM)
+
+Contrat : migration `20261222110000_crm_customer_blocklist.sql` du dépôt theresto_app (section 7). Server
+Actions `lib/actions/customerBlocks.ts` (RPC `admin_customer_blocks` et `admin_lift_customer_block`,
+`service_role`, après `requireAdmin()`, avec l'id et l'e-mail de l'admin de la session).
+
+- **Journal :** chaque RPC écrit elle-même sa ligne de `platform_logs` dans sa transaction
+  (`customer_blocks_viewed`, `customer_block_lifted` ; identifiants et nombres seulement) : pas de
+  `logAdminAction` en plus (entrées `EXEMPT` de `actionsLogged.test.ts`).
+- **Page `/blocked-customers` :** blocages en cours, du plus récent au plus ancien, 50 par page, recherche
+  (nom ou e-mail du client, nom du restaurant) ; restaurant, client (nom, e-mail, téléphone, compte TheResto),
+  motif et précision, début et fin, auteur (« Propriétaire » / « Équipe »), no-show et annulations.
+- **Lever le blocage :** confirmation, puis liste rechargée. Le `blocked_at` affiché est renvoyé tel quel :
+  blocage reposé ou levé entre-temps → PT409 « Ce blocage a changé : rechargez la page. » ; fiche supprimée →
+  PT404. Code TOTP de moins de 5 minutes exigé, comme pour les décisions onTime (`mfa-required` sinon).
+
+## Fiabilité d'un compte client
+
+Contrat : migration `20261222120000_customer_reliability.sql` du dépôt theresto_app (section 5). Server
+Actions `lib/actions/customerReliability.ts` (RPC `admin_customer_reliability` et
+`admin_set_reliability_exclusion`, `service_role`, après `requireAdmin()`, avec l'id et l'e-mail de l'admin
+de la session).
+
+- **Journal :** chaque RPC écrit elle-même sa ligne de `platform_logs` dans sa transaction
+  (`customer_reliability_viewed`, `customer_reliability_exclusion_set`) : pas de `logAdminAction` en plus
+  (entrées `EXEMPT` de `actionsLogged.test.ts`).
+- **Fiche d'un utilisateur (`/users`, `UserDetailModal`) :** section « Fiabilité » chargée seulement au clic sur
+  « Afficher la fiabilité » (chaque lecture est journalisée, aucune relecture automatique) : niveau (Nouveau
+  client / Fiable / À surveiller / Peu fiable), compteurs des 12 derniers mois (honorées, no-shows, annulations
+  tardives, réservations écartées non comptées), no-shows et annulations tardives (date, restaurant, heures
+  avant le repas, marque « Écarté »).
+- **Écarter / Réintégrer :** une réservation déclarée à tort sort du calcul (la réservation elle-même ne change
+  pas) ; confirmation, puis fiabilité relue. Réservation inconnue → PT404. Code TOTP de moins de 5 minutes
+  exigé, comme pour la levée d'un blocage (`mfa-required` sinon).
+
 ## Litiges, refacturations et incidents (chantier C, lots C1 à C3)
 
 Contrats : `docs/features/booking-commissions.md` §13 et `docs/features/admin-restaurant-alerts.md` §3.3.

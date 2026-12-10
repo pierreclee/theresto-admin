@@ -39,6 +39,15 @@ const EXEMPT: Record<string, string> = {
   setRestaurantPrivatizationRateAction: 'journalisée par l Edge Function commission-settings',
   setLateDeclarationCommissionRuleAction:
     'journalisée par l Edge Function commission-settings (set_late_declaration_commission_rule)',
+  // customerBlocks.ts : les RPC admin_* écrivent elles-mêmes platform_logs, dans la même
+  // transaction (migration 20261222110000_crm_customer_blocklist.sql, section 7, dépôt theresto_app)
+  listCustomerBlocksAction: 'journalisée par la RPC admin_customer_blocks (customer_blocks_viewed), même transaction',
+  liftCustomerBlockAction: 'journalisée par la RPC admin_lift_customer_block (customer_block_lifted), même transaction',
+  // customerReliability.ts : idem (migration 20261222120000_customer_reliability.sql, section 5, dépôt theresto_app)
+  getCustomerReliabilityAction:
+    'journalisée par la RPC admin_customer_reliability (customer_reliability_viewed), même transaction',
+  setReliabilityExclusionAction:
+    'journalisée par la RPC admin_set_reliability_exclusion (customer_reliability_exclusion_set), même transaction',
   // invitations.ts
   inviteRestaurantOwnerAction:
     'journalisée par l Edge Function admin-onboarding (create_restaurant_invitation), auditLogged renvoyé',
