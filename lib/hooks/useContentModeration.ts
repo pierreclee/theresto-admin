@@ -23,7 +23,8 @@ import type { ModerationQueueTab, RetryHeldFilesResult, ModerationTargetRef, Tar
 
 // Modération des contenus (DSA), lot 2b. Lectures par les actions de lib/actions/contentModeration.ts ;
 // la fiche et l'identité d'un signaleur sont journalisées par leur RPC à chaque appel : jamais de
-// relecture automatique (focus, intervalle) qui écrirait des lignes de journal sans clic de l'admin.
+// relecture automatique (focus, intervalle, invalidation après une écriture) qui écrirait des lignes
+// de journal sans clic de l'admin.
 
 export const CONTENT_MODERATION_QUERY_KEY = ['contentModeration'] as const;
 
@@ -76,23 +77,32 @@ export function useModerationOpenCount(enabled: boolean): number {
   return useModerationOpenSummary(enabled).total;
 }
 
-/** Onglet « À revoir » : masquages levés par une modification du restaurant, pas encore vus. */
-export function useModeratedChanges(page: number) {
+/** Onglet « À revoir » : masquages levés par une modification du restaurant, pas encore vus (30 jours). */
+export function useModeratedChanges(page: number, restaurantId: string | null = null) {
   return useQuery({
-    queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'changes', page],
-    queryFn: () => unwrapAction(listModeratedChanges({ page })).catch(readFailure),
+    queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'changes', restaurantId, page],
+    queryFn: () => unwrapAction(listModeratedChanges({ page, restaurantId })).catch(readFailure),
     staleTime: 30 * 1000,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === restaurantId ? keepPreviousData(previous) : undefined,
   });
 }
 
-/** Fiche d'une cible (journalisée par la RPC) : relue seulement à l'ouverture et après une écriture. */
+const targetKey = (target: ModerationTargetRef | null) =>
+  [...CONTENT_MODERATION_QUERY_KEY, 'target', target?.kind ?? null, target?.id ?? null, target?.key ?? null] as const;
+
+/**
+ * Fiche d'une cible (journalisée par la RPC) : lue à l'ouverture, jamais gardée après la
+ * fermeture (gcTime 0), jamais relue d'elle-même (focus, reconnexion, invalidation : voir
+ * useModerationMutation).
+ */
 export function useModerationTarget(target: ModerationTargetRef | null) {
   return useQuery({
-    queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'target', target?.kind ?? null, target?.id ?? null, target?.key ?? null],
+    queryKey: targetKey(target),
     queryFn: () => unwrapAction(getModerationTarget(target!)).catch(readFailure),
     enabled: !!target,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
@@ -102,6 +112,8 @@ export function useModerationTarget(target: ModerationTargetRef | null) {
 /** « Voir l'identité » d'un signaleur : un appel par clic (journalisé), jamais mis en cache. */
 export function useRevealReporterIdentity() {
   return useMutation({
+    // Identité retirée du cache des mutations dès que le composant ne l'observe plus.
+    gcTime: 0,
     mutationFn: (reportId: string) =>
       unwrapAction(revealReporterIdentity(reportId)).catch(readFailure),
   });
@@ -117,12 +129,15 @@ export class ContentModerationWriteError extends ActionError {
 
 /**
  * Écriture : code TOTP vérifié dans le navigateur (session AAL2, facteur récent), puis action
- * serveur, qui revérifie le facteur de moins de 5 minutes. File, fiche et cloche rechargées
- * ensuite, même en cas d'erreur (un conflit = fiche périmée).
+ * serveur, qui revérifie le facteur de moins de 5 minutes. Ensuite, même en cas d'erreur : file,
+ * « À revoir » et cloche rechargées ; fiche seulement marquée périmée (`refetchType: 'none'` : sa
+ * lecture est journalisée), puis relue une fois, si [refetchTarget] la désigne (masquage
+ * conservatoire, reprise des fichiers depuis la fiche, conflit).
  */
 function useModerationMutation<I, R>(
   run: (input: I) => Promise<ActionOutcome<R>>,
   success: (data: R, input: I) => string,
+  refetchTarget?: (input: I, error: unknown) => ModerationTargetRef | null | undefined,
 ) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -137,20 +152,40 @@ function useModerationMutation<I, R>(
       return result.data;
     },
     onSuccess: (data, input) => toast(success(data, input as unknown as I)),
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: CONTENT_MODERATION_QUERY_KEY }),
+    onSettled: async (_data, error, input) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'queue'] }),
+        queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'changes'] }),
+        queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'target'], refetchType: 'none' }),
         queryClient.invalidateQueries({ queryKey: ['notifications'] }),
-      ]),
+      ]);
+      const target = refetchTarget?.(input as unknown as I, error);
+      if (target) await queryClient.refetchQueries({ queryKey: targetKey(target), type: 'active' });
+    },
   });
 }
 
+const isWriteError = (error: unknown, ...codes: string[]) =>
+  error instanceof ContentModerationWriteError && codes.includes(error.code ?? '');
+
+const pickTarget = (input: ModerationTargetRef): ModerationTargetRef => ({ kind: input.kind, id: input.id, key: input.key });
+
+/** Fiche relue après le masquage, ou s'il existait déjà (fiche périmée). */
 export function useProvisionalHide() {
-  return useModerationMutation(provisionalHide, (data) => provisionalHideToast(data));
+  return useModerationMutation(
+    provisionalHide,
+    (data) => provisionalHideToast(data),
+    (input, error) => (!error || isWriteError(error, 'already-exists') ? pickTarget(input) : null),
+  );
 }
 
+/** Fiche relue seulement après un conflit (un signalement est arrivé) ; sinon elle se ferme. */
 export function useDecideModeration() {
-  return useModerationMutation(decideModeration, (data) => decisionToast(data));
+  return useModerationMutation(
+    decideModeration,
+    (data) => decisionToast(data),
+    (input, error) => (isWriteError(error, 'conflict') ? pickTarget(input) : null),
+  );
 }
 
 export function useAcknowledgeModeratedChange() {
@@ -160,6 +195,11 @@ export function useAcknowledgeModeratedChange() {
   );
 }
 
+/** Reprise de tous les fichiers et e-mails en attente ; `target` : fiche ouverte, relue ensuite. */
 export function useRetryHeldFiles() {
-  return useModerationMutation<object, RetryHeldFilesResult>(() => retryHeldFiles(), (data) => retryHeldFilesToast(data));
+  return useModerationMutation<{ target?: ModerationTargetRef | null }, RetryHeldFilesResult>(
+    () => retryHeldFiles(),
+    (data) => retryHeldFilesToast(data),
+    (input) => (input.target ? pickTarget(input.target) : null),
+  );
 }
