@@ -548,9 +548,9 @@ describe('décision', () => {
 
 describe('reprise des fichiers et des e-mails', () => {
   it('Edge Function, action seule ; nombres renvoyés', async () => {
-    invokeEdgeFunction.mockResolvedValue({ ok: true, data: { contents: 2, filesDone: 3, filesFailed: 1, filesDeferred: 0, noticesSent: 4 } });
+    invokeEdgeFunction.mockResolvedValue({ ok: true, data: { contents: 2, filesDone: 3, filesFailed: 1, filesDeferred: 0, noticesSent: 4, appealNoticesSent: 3 } });
     await expect(retryHeldFiles()).resolves.toEqual({
-      ok: true, data: { contents: 2, filesDone: 3, filesFailed: 1, filesDeferred: 0, noticesSent: 4 },
+      ok: true, data: { contents: 2, filesDone: 3, filesFailed: 1, filesDeferred: 0, noticesSent: 4, appealNoticesSent: 3 },
     });
     expect(invokeEdgeFunction).toHaveBeenCalledWith('content-moderation', { action: 'retryHeldFiles' });
   });

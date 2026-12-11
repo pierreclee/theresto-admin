@@ -4,6 +4,9 @@
 // priorités) et de ContentReportReason (libellés, Dart) ; contentModerationUtils.test.ts
 // compare la copie à une liste figée : un motif ajouté dans l'app s'ajoute ici.
 import type {
+  AppealChannel,
+  AppealOutcome,
+  AppealRole,
   HeldFileState,
   LiftedReason,
   ModerationGround,
@@ -326,23 +329,34 @@ export function decisionToast(r: {
   return join(head, filesNote(r.filesDeferred, r.filesFailed), ...notices);
 }
 
-export function retryHeldFilesToast(r: { filesDone: number; filesFailed: number; filesDeferred: number; noticesSent: number }): string {
-  if (r.filesDone + r.filesFailed + r.filesDeferred + r.noticesSent === 0) return 'Rien à reprendre.';
+export function retryHeldFilesToast(r: {
+  filesDone: number;
+  filesFailed: number;
+  filesDeferred: number;
+  noticesSent: number;
+  appealNoticesSent?: number;
+}): string {
+  const appealNotices = r.appealNoticesSent ?? 0;
+  if (r.filesDone + r.filesFailed + r.filesDeferred + r.noticesSent + appealNotices === 0) return 'Rien à reprendre.';
   const parts = ['Reprise faite.'];
   if (r.filesDone > 0) parts.push(`${files(r.filesDone)} ${r.filesDone > 1 ? 'traités' : 'traité'}.`);
   parts.push(filesNote(r.filesDeferred, r.filesFailed));
   if (r.noticesSent > 0) parts.push(r.noticesSent > 1 ? `${r.noticesSent} e-mails envoyés.` : '1 e-mail envoyé.');
+  if (appealNotices > 0) {
+    parts.push(appealNotices > 1 ? `${appealNotices} issues de contestation envoyées.` : '1 issue de contestation envoyée.');
+  }
   return join(...parts);
 }
 
 // ─── Onglets de la page /moderation ───────────────────────────────────────────
 
-export type ModerationPageTab = 'open' | 'review' | 'history';
+export type ModerationPageTab = 'open' | 'review' | 'history' | 'appeals';
 
-/** Valeur de `?onglet=` (lien de la cloche : `revoir`) → onglet ; à défaut « À traiter ». */
+/** Valeur de `?onglet=` (liens de la cloche : `revoir`, `contestations`) → onglet ; à défaut « À traiter ». */
 export function moderationTabFromParam(param: string | null): ModerationPageTab {
   if (param === 'revoir') return 'review';
   if (param === 'historique') return 'history';
+  if (param === 'contestations') return 'appeals';
   return 'open';
 }
 
@@ -350,17 +364,20 @@ export const MODERATION_TAB_PARAMS: Record<ModerationPageTab, string | null> = {
   open: null,
   review: 'revoir',
   history: 'historique',
+  appeals: 'contestations',
 };
 
-/** Filtre de l'historique par résultat : `?resultat=masque|rejete` ; à défaut, toutes les décisions. */
+/** Filtre de l'historique par résultat : `?resultat=masque|rejete|retabli` ; à défaut, toutes les décisions. */
 export const OUTCOME_FILTER_PARAMS: Record<ModerationOutcome, string> = {
   hidden: 'masque',
   rejected: 'rejete',
+  restored: 'retabli',
 };
 
 export function outcomeFilterFromParam(param: string | null): ModerationOutcome | null {
   if (param === 'masque') return 'hidden';
   if (param === 'rejete') return 'rejected';
+  if (param === 'retabli') return 'restored';
   return null;
 }
 
@@ -368,6 +385,7 @@ export function outcomeFilterFromParam(param: string | null): ModerationOutcome 
 export const OUTCOME_FILTER_LABELS: Record<ModerationOutcome, string> = {
   hidden: 'Masqués',
   rejected: 'Rejetés',
+  restored: 'Rétablis',
 };
 
 /** Motif principal d'une fiche : le plus fréquent parmi les signalements ouverts (sinon tous). */
@@ -420,6 +438,7 @@ export const LIFTED_REASON_LABELS: Record<LiftedReason, string> = {
   rejected: 'Masquage conservatoire rejeté',
   changed: 'Contenu modifié par le restaurant',
   erased: 'Contenu effacé ou supprimé',
+  restored: 'Rétabli après contestation',
 };
 
 export function liftedReasonLabel(reason: string): string {
@@ -441,4 +460,90 @@ export function targetLabel(target: { kind: string; key: string }): string {
   const base = targetKindLabel(target.kind);
   const field = target.kind === 'restaurant_text' ? RESTAURANT_TEXT_FIELD_LABELS[target.key] : undefined;
   return field ? `${base} · ${field}` : base;
+}
+
+// ─── Contestations (lot 3, art. 20 DSA) ──────────────────────────────────────────
+
+export const APPEAL_ROLE_LABELS: Record<AppealRole, string> = {
+  author: 'Auteur du contenu',
+  reporter: 'Signaleur',
+};
+
+export function appealRoleLabel(role: string): string {
+  return role === 'author' || role === 'reporter' ? APPEAL_ROLE_LABELS[role] : 'Rôle inconnu';
+}
+
+export const APPEAL_CHANNEL_LABELS: Record<AppealChannel, string> = {
+  app: 'Depuis l’app',
+  email: 'Lien de l’e-mail',
+};
+
+/** Choix de l'issue, selon le rôle du contestataire. */
+export function appealOutcomeLabel(role: AppealRole, outcome: AppealOutcome): string {
+  if (role === 'author') return outcome === 'upheld' ? 'Maintenir le masquage' : 'Annuler : rétablir le contenu';
+  return outcome === 'upheld' ? 'Maintenir le rejet' : 'Annuler : masquer le contenu';
+}
+
+/** Délai au-delà duquel une contestation ouverte est « En retard » (cloche : critique). */
+export const APPEAL_CRITICAL_DAYS = 7;
+
+export function isAppealOverdue(item: { status: string; createdAt: string }, now: number = Date.now()): boolean {
+  if (item.status !== 'open') return false;
+  const at = Date.parse(item.createdAt);
+  return Number.isFinite(at) && now - at > APPEAL_CRITICAL_DAYS * 24 * 3600 * 1000;
+}
+
+/** Case exigée quand l'admin a pris la décision contestée (confirmation journalisée par la base). */
+export const SAME_ADMIN_CONFIRMATION =
+  'Je suis seul à pouvoir réexaminer cette décision : je la revois moi-même, sans parti pris.';
+
+/**
+ * Erreur de saisie d'une décision sur contestation, ou null. Miroir de admin_decide_appeal :
+ * auteur + maintenue : fondement et précision facultatifs (repris de la décision contestée) ;
+ * auteur + annulée : ni fondement ni précision ; signaleur + maintenue : ni l'un ni l'autre ;
+ * signaleur + annulée (le contenu est masqué) : fondement et précision obligatoires.
+ */
+export function appealDecisionError(
+  role: AppealRole,
+  outcome: AppealOutcome,
+  input: { statement: string; ground: ModerationGround | null; groundDetail: string },
+): string | null {
+  const statementInvalid = statementError(input.statement);
+  if (statementInvalid) return statementInvalid;
+  const detail = input.groundDetail.trim();
+  if (role === 'author' && outcome === 'overturned' && (input.ground || detail)) {
+    return "Une décision annulée n'a pas de fondement.";
+  }
+  if (role === 'reporter' && outcome === 'upheld' && (input.ground || detail)) {
+    return "Un rejet n'a ni fondement ni sanction.";
+  }
+  if (role === 'reporter' && outcome === 'overturned') {
+    if (!input.ground) return 'Choisissez le fondement de la décision.';
+    return groundDetailError(detail);
+  }
+  if (detail.length > GROUND_DETAIL_MAX_LENGTH) {
+    return `Précision du fondement : ${GROUND_DETAIL_MAX_LENGTH} caractères au plus.`;
+  }
+  return null;
+}
+
+export function appealDecisionToast(r: {
+  decisionOutcome: string;
+  sanctionLifted: boolean;
+  filesFailed: number;
+  filesDeferred: number;
+  appellantsNotified: number;
+  reportersNotified: number;
+}): string {
+  const head = r.decisionOutcome === 'restored'
+    ? `Contenu rétabli${r.sanctionLifted ? ', sanction levée' : ''}.`
+    : r.sanctionLifted ? 'Décision enregistrée, sanction levée.' : 'Décision enregistrée.';
+  const reporters = r.reportersNotified > 0
+    ? `, ${r.reportersNotified > 1 ? `${r.reportersNotified} signaleurs prévenus` : '1 signaleur prévenu'}`
+    : '';
+  const notice = r.appellantsNotified > 0
+    ? `Contestataire prévenu${reporters}.`
+    : 'Contestataire non prévenu : e-mail repris automatiquement.';
+  const pending = r.filesFailed + r.filesDeferred;
+  return join(head, notice, pending > 0 ? `${files(pending)} à reprendre.` : '');
 }

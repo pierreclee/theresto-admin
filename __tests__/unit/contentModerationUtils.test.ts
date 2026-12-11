@@ -189,6 +189,10 @@ describe('toasts des écritures', () => {
       .toBe('Reprise faite. 2 fichiers traités. 1 e-mail envoyé.');
     expect(retryHeldFilesToast({ filesDone: 1, filesFailed: 1, filesDeferred: 2, noticesSent: 3 }))
       .toBe(`Reprise faite. 1 fichier traité. 2 fichiers en attente. 1 fichier en échec. ${FILES_RETRY_NOTE} 3 e-mails envoyés.`);
+    expect(retryHeldFilesToast({ filesDone: 0, filesFailed: 0, filesDeferred: 0, noticesSent: 0, appealNoticesSent: 1 }))
+      .toBe('Reprise faite. 1 issue de contestation envoyée.');
+    expect(retryHeldFilesToast({ filesDone: 0, filesFailed: 0, filesDeferred: 0, noticesSent: 1, appealNoticesSent: 2 }))
+      .toBe('Reprise faite. 1 e-mail envoyé. 2 issues de contestation envoyées.');
     expect(provisionalHideToast({ filesDeferred: 0, filesFailed: 1 }))
       .toBe(`Contenu masqué à titre conservatoire. 1 fichier en échec. ${FILES_RETRY_NOTE}`);
   });
@@ -261,6 +265,76 @@ describe('filtre de l’historique par résultat', () => {
     expect(outcomeFilterFromParam('rejete')).toBe('rejected');
     expect(outcomeFilterFromParam('restored')).toBeNull();
     expect(outcomeFilterFromParam(null)).toBeNull();
-    expect(OUTCOME_FILTER_PARAMS).toEqual({ hidden: 'masque', rejected: 'rejete' });
+    expect(OUTCOME_FILTER_PARAMS).toEqual({ hidden: 'masque', rejected: 'rejete', restored: 'retabli' });
+  });
+});
+
+import {
+  APPEAL_CHANNEL_LABELS,
+  appealDecisionError,
+  appealDecisionToast,
+  appealOutcomeLabel,
+  appealRoleLabel,
+  isAppealOverdue,
+  MODERATION_TAB_PARAMS,
+  OUTCOME_FILTER_LABELS,
+  outcomeLabel,
+} from '@/lib/utils/contentModeration';
+
+describe('contestations (lot 3)', () => {
+  it('onglet et filtre « Rétablis »', () => {
+    expect(moderationTabFromParam('contestations')).toBe('appeals');
+    expect(MODERATION_TAB_PARAMS.appeals).toBe('contestations');
+    expect(outcomeFilterFromParam('retabli')).toBe('restored');
+    expect(OUTCOME_FILTER_LABELS.restored).toBe('Rétablis');
+    expect(outcomeLabel('restored')).toBe('Rétabli');
+    expect(liftedReasonLabel('restored')).toBe('Rétabli après contestation');
+  });
+
+  it('libellés', () => {
+    expect(appealRoleLabel('author')).toBe('Auteur du contenu');
+    expect(appealRoleLabel('reporter')).toBe('Signaleur');
+    expect(APPEAL_CHANNEL_LABELS.email).toBe('Lien de l’e-mail');
+    expect(appealOutcomeLabel('author', 'upheld')).toBe('Maintenir le masquage');
+    expect(appealOutcomeLabel('author', 'overturned')).toBe('Annuler : rétablir le contenu');
+    expect(appealOutcomeLabel('reporter', 'upheld')).toBe('Maintenir le rejet');
+    expect(appealOutcomeLabel('reporter', 'overturned')).toBe('Annuler : masquer le contenu');
+  });
+
+  it('règles de saisie (miroir de admin_decide_appeal)', () => {
+    const base = { statement: 'Motivation suffisante.', ground: null, groundDetail: '' };
+    expect(appealDecisionError('author', 'overturned', base)).toBeNull();
+    expect(appealDecisionError('author', 'upheld', base)).toBeNull();
+    expect(appealDecisionError('author', 'upheld', { ...base, ground: 'terms', groundDetail: 'CGU 10.3' })).toBeNull();
+    expect(appealDecisionError('author', 'upheld', { ...base, groundDetail: 'x'.repeat(201) }))
+      .toBe('Précision du fondement : 200 caractères au plus.');
+    expect(appealDecisionError('author', 'overturned', { ...base, ground: 'terms' })).toBe("Une décision annulée n'a pas de fondement.");
+    expect(appealDecisionError('reporter', 'overturned', base)).toBe('Choisissez le fondement de la décision.');
+    expect(appealDecisionError('reporter', 'overturned', { ...base, ground: 'terms' }))
+      .toBe('Précisez le fondement : catégorie de contenu illicite ou article des conditions.');
+    expect(appealDecisionError('reporter', 'overturned', { ...base, ground: 'terms', groundDetail: 'CGU 10.3' })).toBeNull();
+    expect(appealDecisionError('reporter', 'upheld', { ...base, ground: 'terms' })).toBe("Un rejet n'a ni fondement ni sanction.");
+    expect(appealDecisionError('reporter', 'upheld', base)).toBeNull();
+    expect(appealDecisionError('author', 'upheld', { ...base, statement: 'court' })).toBe('Exposé des motifs : entre 10 et 4 000 caractères.');
+  });
+
+  it('« En retard » : contestation ouverte depuis plus de 7 jours', () => {
+    const NOW = Date.parse('2026-12-10T12:00:00Z');
+    const days = (d: number) => new Date(NOW - d * 24 * 3600 * 1000).toISOString();
+    expect(isAppealOverdue({ status: 'open', createdAt: days(8) }, NOW)).toBe(true);
+    expect(isAppealOverdue({ status: 'open', createdAt: days(6) }, NOW)).toBe(false);
+    expect(isAppealOverdue({ status: 'decided', createdAt: days(30) }, NOW)).toBe(false);
+  });
+
+  it('toast de la décision', () => {
+    expect(appealDecisionToast({ decisionOutcome: 'restored', sanctionLifted: true, filesFailed: 0, filesDeferred: 0,
+      appellantsNotified: 1, reportersNotified: 2 }))
+      .toBe('Contenu rétabli, sanction levée. Contestataire prévenu, 2 signaleurs prévenus.');
+    expect(appealDecisionToast({ decisionOutcome: 'hidden', sanctionLifted: false, filesFailed: 1, filesDeferred: 0,
+      appellantsNotified: 0, reportersNotified: 0 }))
+      .toBe('Décision enregistrée. Contestataire non prévenu : e-mail repris automatiquement. 1 fichier à reprendre.');
+    expect(appealDecisionToast({ decisionOutcome: 'hidden', sanctionLifted: true, filesFailed: 0, filesDeferred: 2,
+      appellantsNotified: 1, reportersNotified: 1 }))
+      .toBe('Décision enregistrée, sanction levée. Contestataire prévenu, 1 signaleur prévenu. 2 fichiers à reprendre.');
   });
 });

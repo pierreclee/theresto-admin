@@ -640,7 +640,8 @@ export async function decideModeration(input: DecideModerationInput): Promise<Ac
 }
 
 /**
- * Reprise des fichiers en attente ou en échec et des e-mails de décision non envoyés. Journalisée
+ * Reprise des fichiers en attente ou en échec, des e-mails de décision et des issues de
+ * contestation non envoyés (`appealNoticesSent`). Journalisée
  * par l'Edge Function (retry_moderation_files, écrit avant : sinon 503 audit-log-failed).
  */
 export async function retryHeldFiles(): Promise<ActionResult<RetryHeldFilesResult>> {
@@ -659,6 +660,7 @@ export async function retryHeldFiles(): Promise<ActionResult<RetryHeldFilesResul
       filesFailed: int(d.filesFailed),
       filesDeferred: int(d.filesDeferred),
       noticesSent: int(d.noticesSent),
+      appealNoticesSent: int(d.appealNoticesSent),
     },
   };
 }

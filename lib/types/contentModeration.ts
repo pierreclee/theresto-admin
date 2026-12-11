@@ -38,7 +38,8 @@ export type ReasonFamily = 'illegal' | 'terms';
 export type ModerationGround = ReasonFamily;
 export type ReportPriority = 'urgent' | 'normal';
 
-export type ModerationOutcome = 'hidden' | 'rejected';
+/** `restored` : contenu rétabli par une décision sur contestation (lot 3). */
+export type ModerationOutcome = 'hidden' | 'rejected' | 'restored';
 export type ModerationSanction = 'none' | 'user_warning' | 'user_suspended' | 'user_banned' | 'restaurant_suspended';
 
 /** Onglets servis par admin_moderation_queue (« À revoir » : listModeratedChanges). */
@@ -76,7 +77,7 @@ export interface HistoryItem {
   target: ModerationTargetRef;
   restaurantId: string | null;
   restaurantName: string | null;
-  /** 'hidden' | 'rejected' (« restored » viendra au lot 3). */
+  /** 'hidden' | 'rejected' | 'restored' (contenu rétabli après contestation). */
   outcome: string;
   ground: string | null;
   groundDetail: string | null;
@@ -128,7 +129,7 @@ export interface HeldFile {
 }
 
 /** Motif de levée d'un masquage (moderated_contents.lifted_reason). */
-export type LiftedReason = 'rejected' | 'changed' | 'erased';
+export type LiftedReason = 'rejected' | 'changed' | 'erased' | 'restored';
 
 /**
  * Fichier encore à traiter d'un masquage LEVÉ de la cible (`pending_files` de la fiche) : états non
@@ -263,6 +264,8 @@ export interface RetryHeldFilesResult {
   filesFailed: number;
   filesDeferred: number;
   noticesSent: number;
+  /** Issues de contestation envoyées (lot 3). */
+  appealNoticesSent: number;
 }
 
 /**
@@ -295,7 +298,7 @@ export interface ModerationQueueInput {
   page: number;
   kind?: TargetKind | null;
   restaurantId?: string | null;
-  /** Onglet `history` seulement : décisions de ce résultat (NULL : toutes). */
+  /** Onglet `history` seulement : décisions de ce résultat (NULL : toutes ; `restored` : rétablies). */
   outcome?: ModerationOutcome | null;
 }
 
@@ -303,4 +306,101 @@ export interface ModerationQueueInput {
 export interface DecideModerationInput extends ModerationTargetRef, DecisionInput {
   /** expected_token de la fiche (getModerationTarget), renvoyé tel quel. */
   expectedToken: string;
+}
+
+// ─── Contestations (lot 3, art. 20 DSA) ──────────────────────────────────────
+// RPC admin_moderation_appeals (sans texte ni identité, sans journal) et admin_moderation_appeal
+// (journalisée : view_moderation_appeal) ; décision par l'Edge Function content-moderation
+// (action decideAppeal). Jamais l'adresse ni le compte du contestataire.
+
+export type AppealRole = 'author' | 'reporter';
+export type AppealStatus = 'open' | 'decided';
+export type AppealOutcome = 'upheld' | 'overturned';
+export type AppealChannel = 'app' | 'email';
+
+/** Ligne de l'onglet « Contestations » : ni explication ni adresse. */
+export interface AppealListItem {
+  appealId: string;
+  decisionId: string;
+  target: ModerationTargetRef;
+  restaurantId: string | null;
+  restaurantName: string | null;
+  role: AppealRole;
+  channel: AppealChannel;
+  status: AppealStatus;
+  createdAt: string;
+  decidedAt: string | null;
+  decisionOutcome: ModerationOutcome;
+  decisionSanction: string;
+  finalOutcome: ModerationOutcome | null;
+}
+
+/** Fiche d'une contestation (admin_moderation_appeal, journalisée). */
+export interface AppealDetail {
+  appeal: {
+    id: string;
+    role: AppealRole;
+    channel: AppealChannel;
+    status: AppealStatus;
+    explanation: string;
+    createdAt: string;
+    decidedAt: string | null;
+    finalDecisionId: string | null;
+    finalOutcome: ModerationOutcome | null;
+    finalStatement: string | null;
+    finalSanctionLifted: boolean;
+  };
+  decision: {
+    id: string;
+    outcome: ModerationOutcome;
+    ground: ModerationGround | null;
+    groundDetail: string | null;
+    statement: string;
+    sanction: string;
+    /** Sanction encore en vigueur : levée possible (case « Lever la sanction »). */
+    sanctionActive: boolean;
+    targetGone: boolean;
+    reportCount: number;
+    /** Décision elle-même rendue sur une contestation (id de cette contestation). */
+    appealOf: string | null;
+    provisionalHiddenAt: string | null;
+    decidedByEmail: string | null;
+    createdAt: string;
+  };
+  target: ModerationTargetRef;
+  restaurant: { id: string; name: string | null } | null;
+  masking: { moderatedContentId: string; active: boolean; liftedReason: string | null; hiddenAt: string } | null;
+  /** Autres contestations ouvertes sur la même décision (signaleurs), tranchées en même temps. */
+  otherOpenAppeals: number;
+  /** L'admin de la session a pris la décision contestée : case de confirmation exigée. */
+  sameAdmin: boolean;
+}
+
+/** Saisie d'une décision sur contestation (`role` : celui de la fiche, pour les règles de saisie). */
+export interface DecideAppealInput {
+  appealId: string;
+  role: AppealRole;
+  outcome: AppealOutcome;
+  ground: ModerationGround | null;
+  groundDetail: string;
+  statement: string;
+  liftSanction: boolean;
+  sameAdminConfirmed: boolean;
+}
+
+export interface DecideAppealResult {
+  decisionId: string;
+  decisionOutcome: ModerationOutcome;
+  role: AppealRole;
+  sanctionLifted: boolean;
+  sameAdmin: boolean;
+  targetGone: boolean;
+  moderatedContentId: string | null;
+  filesHeld: number;
+  filesRestored: number;
+  filesFailed: number;
+  filesDeferred: number;
+  appellantsNotified: number;
+  authorNotified: boolean;
+  reportersNotified: number;
 }
