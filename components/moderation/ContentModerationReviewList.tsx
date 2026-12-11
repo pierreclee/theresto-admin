@@ -14,7 +14,7 @@ import { ContentModerationValue, latestCapture } from '@/components/moderation/C
 import { useAcknowledgeModeratedChange, useModeratedChanges, useModerationTarget } from '@/lib/hooks/useContentModeration';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { formatInstant } from '@/lib/utils/restaurantAlerts';
-import { targetLabel } from '@/lib/utils/contentModeration';
+import { targetLabel, captureEmptyLabel } from '@/lib/utils/contentModeration';
 import type { ModeratedChangeItem, ModerationTargetRef } from '@/lib/types/contentModeration';
 
 function MaskingBadge({ item }: { item: ModeratedChangeItem }) {
@@ -30,7 +30,7 @@ function ChangeComparison({ target }: { target: ModerationTargetRef }) {
     <div className="grid gap-3 md:grid-cols-2" data-testid="moderation-change-comparison">
       <div>
         <p className="text-xs text-gray-400 mb-1">Ancienne valeur (capture)</p>
-        <ContentModerationValue value={latestCapture(data)} empty="Pas de capture (masquage sans signalement)." />
+        <ContentModerationValue value={latestCapture(data)} empty={captureEmptyLabel(data.reports.length)} />
       </div>
       <div>
         <p className="text-xs text-gray-400 mb-1">Valeur actuelle</p>

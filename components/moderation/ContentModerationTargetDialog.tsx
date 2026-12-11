@@ -23,6 +23,7 @@ import {
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { formatInstant } from '@/lib/utils/restaurantAlerts';
 import {
+  captureEmptyLabel,
   canSuspendRestaurant,
   channelLabel,
   groundLabel,
@@ -357,7 +358,7 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
                     />
                   </Section>
                   <Section title="Capture au signalement">
-                    <ContentModerationValue value={capture} empty="Pas de capture (masquage sans signalement)." />
+                    <ContentModerationValue value={capture} empty={captureEmptyLabel(detail.reports.length)} />
                   </Section>
                 </div>
 

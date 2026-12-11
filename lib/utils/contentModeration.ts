@@ -565,3 +565,13 @@ export function appealDecisionToast(r: {
   const pending = r.filesFailed + r.filesDeferred;
   return join(head, notice, pending > 0 ? `${files(pending)} à reprendre.` : '');
 }
+
+/**
+ * Libellé d'une capture absente : sans signalement, le masquage n'en a pas ; avec signalement,
+ * la capture a été effacée à l'issue de sa durée de conservation (13 mois, lot 4).
+ */
+export function captureEmptyLabel(reportCount: number): string {
+  return reportCount > 0
+    ? "Capture effacée à l'issue de la durée de conservation."
+    : 'Pas de capture (masquage sans signalement).';
+}

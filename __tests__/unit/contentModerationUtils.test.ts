@@ -5,6 +5,7 @@
  * celle de l'app au 2026-12-10. Un motif ajouté dans l'app s'ajoute aux deux.
  */
 import {
+  captureEmptyLabel,
   GROUND_DETAIL_MAX_LENGTH,
   REPORT_REASONS,
   SANCTION_LABELS,
@@ -345,5 +346,12 @@ describe('contestations (lot 3)', () => {
     expect(appealDecisionToast({ decisionOutcome: 'hidden', sanctionLifted: true, filesFailed: 0, filesDeferred: 2,
       appellantsNotified: 1, reportersNotified: 1 }))
       .toBe('Décision enregistrée, sanction levée. Contestataire prévenu, 1 signaleur prévenu. 2 fichiers à reprendre.');
+  });
+});
+
+describe('captureEmptyLabel', () => {
+  it('sans signalement : masquage sans capture ; avec signalement : capture effacée', () => {
+    expect(captureEmptyLabel(0)).toBe('Pas de capture (masquage sans signalement).');
+    expect(captureEmptyLabel(2)).toBe("Capture effacée à l'issue de la durée de conservation.");
   });
 });
