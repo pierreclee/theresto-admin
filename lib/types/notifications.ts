@@ -16,6 +16,7 @@ export type NotificationKind =
   | 'content_report'
   | 'moderated_content_changed'
   | 'provisional_hide_overdue'
+  | 'moderation_appeal'
   | 'restaurant_alert'
   | 'erasure_blocked'
   | 'new_accounts';

@@ -7,9 +7,16 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ContentModerationQueue } from '@/components/moderation/ContentModerationQueue';
 import { ContentModerationHistory } from '@/components/moderation/ContentModerationHistory';
 import { ContentModerationReviewList } from '@/components/moderation/ContentModerationReviewList';
+import { ContentModerationAppeals } from '@/components/moderation/ContentModerationAppeals';
+import { ContentModerationAppealDialog } from '@/components/moderation/ContentModerationAppealDialog';
 import { ContentModerationConfirmModal } from '@/components/moderation/ContentModerationConfirmModal';
 import { ContentModerationTargetDialog, RETRY_WARNING } from '@/components/moderation/ContentModerationTargetDialog';
-import { useModeratedChanges, useModerationOpenSummary, useRetryHeldFiles } from '@/lib/hooks/useContentModeration';
+import {
+  useModeratedChanges,
+  useModerationAppeals,
+  useModerationOpenSummary,
+  useRetryHeldFiles,
+} from '@/lib/hooks/useContentModeration';
 import { useAdminBadgesEnabled } from '@/lib/hooks/useNotifications';
 import {
   isTargetKind,
@@ -30,12 +37,17 @@ const TABS: { value: ModerationPageTab; label: string }[] = [
   { value: 'open', label: 'À traiter' },
   { value: 'review', label: 'À revoir' },
   { value: 'history', label: 'Historique' },
+  { value: 'appeals', label: 'Contestations' },
 ];
 
+/** Résultats proposés par le filtre de l'historique. */
+const HISTORY_OUTCOMES: readonly ModerationOutcome[] = ['hidden', 'rejected', 'restored'];
+
 /**
- * Modération des contenus (DSA). `?onglet=revoir|historique` (lien de la cloche),
- * `?restaurant=<id>` (contenus d'un restaurant seul), `?resultat=masque|rejete` (historique filtré
- * par résultat), `?type=<type de contenu>` (filtre Type de « À traiter » et de l'historique).
+ * Modération des contenus (DSA). `?onglet=revoir|historique|contestations` (liens de la cloche),
+ * `?restaurant=<id>` (contenus d'un restaurant seul), `?resultat=masque|rejete|retabli` (historique
+ * filtré par résultat), `?type=<type de contenu>` (filtre Type de « À traiter » et de l'historique).
+ * Les contestations (art. 20 DSA) ne se filtrent ni par type ni par restaurant.
  */
 export default function ModerationPage() {
   return (
@@ -66,6 +78,7 @@ function ModerationContent() {
   }
 
   const [selected, setSelected] = useState<ModerationTargetRef | null>(null);
+  const [selectedAppeal, setSelectedAppeal] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const retry = useRetryHeldFiles();
   const kindId = useId();
@@ -77,6 +90,9 @@ function ModerationContent() {
   const open = useModerationOpenSummary(badgesEnabled);
   const { data: changes } = useModeratedChanges(1, restaurantId);
   const reviewCount = changes?.total ?? 0;
+  // Contestations ouvertes : même requête que la première page de l'onglet (sans journal).
+  const { data: openAppeals } = useModerationAppeals('open', 1, badgesEnabled);
+  const appealCount = openAppeals?.total ?? 0;
 
   const replaceParams = (update: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -202,11 +218,19 @@ function ModerationContent() {
                     <span className="sr-only">{`${reviewCount} à revoir`}</span>
                   </span>
                 )}
+                {t.value === 'appeals' && appealCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-gray-200 text-gray-700">
+                    <span aria-hidden="true">{appealCount > 99 ? '99+' : appealCount}</span>
+                    <span className="sr-only">
+                      {`${appealCount} ${appealCount > 1 ? 'contestations' : 'contestation'} à examiner`}
+                    </span>
+                  </span>
+                )}
               </button>
             ))}
           </div>
 
-          {tab !== 'review' && (
+          {(tab === 'open' || tab === 'history') && (
             <div className="flex flex-wrap items-center gap-2">
               {tab === 'history' && (
                 <>
@@ -218,7 +242,7 @@ function ModerationContent() {
                     className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white"
                   >
                     <option value="">Tous</option>
-                    {(['hidden', 'rejected'] as const).map((o) => (
+                    {HISTORY_OUTCOMES.map((o) => (
                       <option key={o} value={OUTCOME_FILTER_PARAMS[o]}>{OUTCOME_FILTER_LABELS[o]}</option>
                     ))}
                   </select>
@@ -256,6 +280,7 @@ function ModerationContent() {
               onOpen={setSelected}
             />
           )}
+          {tab === 'appeals' && <ContentModerationAppeals onOpen={setSelectedAppeal} />}
         </div>
       </div>
 
@@ -264,6 +289,18 @@ function ModerationContent() {
           key={`${selected.kind}:${selected.id}:${selected.key}`}
           target={selected}
           onClose={() => setSelected(null)}
+        />
+      )}
+
+      {selectedAppeal && (
+        <ContentModerationAppealDialog
+          key={selectedAppeal}
+          appealId={selectedAppeal}
+          onClose={() => setSelectedAppeal(null)}
+          onOpenTarget={(target) => {
+            setSelectedAppeal(null);
+            setSelected(target);
+          }}
         />
       )}
 

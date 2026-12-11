@@ -19,7 +19,7 @@ export function ContentModerationOutcomeBadge({ outcome, targetGone }: { outcome
   return (
     <Badge
       label={outcomeLabel(outcome)}
-      variant={outcome === 'hidden' ? 'error' : outcome === 'rejected' ? 'success' : 'gray'}
+      variant={outcome === 'hidden' ? 'error' : outcome === 'rejected' ? 'success' : outcome === 'restored' ? 'primary' : 'gray'}
       size="sm"
     />
   );
@@ -61,7 +61,9 @@ export function ContentModerationHistory({
           isPending={isPending}
           isEmpty={items.length === 0}
           isFetching={isFetching}
-          emptyText={outcome === 'hidden' ? 'Aucun contenu masqué.' : outcome === 'rejected' ? 'Aucun signalement rejeté.' : 'Aucune décision.'}
+          emptyText={outcome === 'hidden' ? 'Aucun contenu masqué.'
+            : outcome === 'rejected' ? 'Aucun signalement rejeté.'
+              : outcome === 'restored' ? 'Aucun contenu rétabli.' : 'Aucune décision.'}
           errorText="Impossible de charger l'historique."
         >
           <ul aria-label="Décisions" className="md:hidden space-y-3">
