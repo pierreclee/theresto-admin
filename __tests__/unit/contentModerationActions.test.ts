@@ -773,6 +773,7 @@ describe('contestations', () => {
     ['conflict', 'Cette contestation a déjà été traitée : rechargez la liste.'],
     ['failed-precondition', 'Vous avez pris la décision contestée : cochez la confirmation pour la réexaminer vous-même.'],
     ['not-found', NOT_FOUND],
+    ['content-purged', "Contenu supprimé à l'issue de sa durée de conservation : il ne peut plus être remis."],
     ['permission-denied', RECENT_MFA_REQUIRED_MESSAGE],
     ['audit-log-failed', ADMIN_LOG_FAILED_MESSAGE],
   ])('décision : refus %s traduit', async (code, message) => {

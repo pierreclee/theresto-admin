@@ -718,6 +718,8 @@ function appealFailure(result: { code?: string; error: string }): Failure {
       return { ok: false, code: 'conflict', error: APPEAL_DECIDED_MESSAGE };
     case 'failed-precondition':
       return { ok: false, code: 'failed-precondition', error: SAME_ADMIN_MESSAGE };
+    case 'content-purged':
+      return { ok: false, code: 'content-purged', error: PURGED_MESSAGE };
     case 'invalid-argument':
       return {
         ok: false,
