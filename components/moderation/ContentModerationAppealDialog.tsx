@@ -6,6 +6,7 @@ import { TotpCodeField } from '@/components/shared/TotpCodeField';
 import { MODERATION_TOTP_HINT } from '@/components/moderation/ContentModerationConfirmModal';
 import { ContentModerationOutcomeBadge } from '@/components/moderation/ContentModerationHistory';
 import { ContentModerationRestaurantLink, useDialogFocus } from '@/components/moderation/ContentModerationParts';
+import { ErasedText } from '@/components/moderation/ErasedText';
 import { useDecideModerationAppeal, useModerationAppeal } from '@/lib/hooks/useContentModeration';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { formatInstant } from '@/lib/utils/restaurantAlerts';
@@ -140,9 +141,13 @@ function AppealBody({
         <p>
           {appealRoleLabel(appeal.role)} · {APPEAL_CHANNEL_LABELS[appeal.channel]} · reçue le {formatInstant(appeal.createdAt)}
         </p>
-        <blockquote className="whitespace-pre-wrap break-words rounded-xl bg-gray-50 border border-gray-100 px-3 py-2 text-gray-900">
-          {appeal.explanation}
-        </blockquote>
+        {appeal.explanation ? (
+          <blockquote className="whitespace-pre-wrap break-words rounded-xl bg-gray-50 border border-gray-100 px-3 py-2 text-gray-900">
+            {appeal.explanation}
+          </blockquote>
+        ) : (
+          <ErasedText />
+        )}
         {detail.otherOpenAppeals > 0 && (
           <p className="text-xs text-gray-500">
             {detail.otherOpenAppeals > 1
@@ -165,7 +170,7 @@ function AppealBody({
         {decision.ground && (
           <p>Fondement : {groundLabel(decision.ground)}{decision.groundDetail ? ` (${decision.groundDetail})` : ''}</p>
         )}
-        <p className="whitespace-pre-wrap break-words">{decision.statement}</p>
+        {decision.statement ? <p className="whitespace-pre-wrap break-words">{decision.statement}</p> : <ErasedText />}
         {decision.sanction !== 'none' && (
           <p>{sanctionLabel(decision.sanction)} · {decision.sanctionActive ? 'en vigueur' : 'déjà levée'}</p>
         )}

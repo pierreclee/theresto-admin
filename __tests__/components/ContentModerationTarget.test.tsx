@@ -113,6 +113,29 @@ describe('ContentModerationTargetDialog', () => {
     expect(screen.getByText(/jeanne@example.com/)).toBeInTheDocument();
   });
 
+  it('signalement anonymisé (lot 4) : « Identité effacée » au lieu de « Nom inconnu »', async () => {
+    reveal.mockResolvedValue({ reportId: REPORT_ID, reporterUserId: null, reporterName: null, reporterEmail: null, channel: 'web' });
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: "Voir l'identité" }));
+    });
+    expect(screen.getByText('Identité effacée')).toBeInTheDocument();
+    expect(screen.queryByText('Nom inconnu')).toBeNull();
+  });
+
+  it('décision anonymisée : mention de la durée de conservation à la place de l\'exposé', () => {
+    targetHook.mockReturnValue(loaded(detail({
+      openReportCount: 0,
+      decisions: [{
+        decisionId: 'dddddddd-2222-4333-8444-555555555555', outcome: 'rejected', ground: null, groundDetail: null,
+        statement: null, sanction: 'none', provisionalHiddenAt: null,
+        targetGone: false, targetSide: 'client', decidedByEmail: null, createdAt: '2029-06-01T10:00:00Z', reportCount: 1,
+      }],
+    })));
+    render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);
+    expect(screen.getByText("Effacé à l'issue de la durée de conservation")).toBeInTheDocument();
+  });
+
   it('compteur de signalements ouverts accordé ; références distinctes et nommées', () => {
     targetHook.mockReturnValue(loaded(detail({ openReportCount: 1 })));
     const { unmount } = render(<ContentModerationTargetDialog target={target} onClose={jest.fn()} />);

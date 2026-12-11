@@ -12,6 +12,7 @@ import {
 } from '@/components/moderation/ContentModerationDecisionModal';
 import { ContentModerationOutcomeBadge } from '@/components/moderation/ContentModerationHistory';
 import { useDialogFocus } from '@/components/moderation/ContentModerationParts';
+import { ErasedText } from '@/components/moderation/ErasedText';
 import {
   useModerationTarget,
   useProvisionalHide,
@@ -210,9 +211,11 @@ function StateBadges({ detail }: { detail: TargetDetail }) {
 }
 
 function IdentityLine({ identity }: { identity: ReporterIdentity }) {
+  // Signalement anonymisé par la conservation (lot 4) : plus aucun élément d'identité.
+  const erased = !identity.reporterName && !identity.reporterEmail && !identity.reporterUserId;
   return (
     <div className="text-xs text-gray-700 bg-orange-50 border border-orange-100 rounded-lg px-2.5 py-1.5 mt-1.5 break-words">
-      <span className="font-medium">{identity.reporterName || 'Nom inconnu'}</span>
+      <span className="font-medium">{erased ? 'Identité effacée' : identity.reporterName || 'Nom inconnu'}</span>
       {identity.reporterEmail && <> · {identity.reporterEmail}</>}
       {identity.reporterUserId && (
         <>
@@ -486,7 +489,11 @@ export function ContentModerationTargetDialog({ target, onClose }: { target: Mod
                           </p>
                           <details>
                             <summary className="text-xs text-gray-500 cursor-pointer">Exposé des motifs</summary>
-                            <p className="text-sm text-gray-800 whitespace-pre-wrap break-words mt-1">{d.statement}</p>
+                            {d.statement ? (
+                              <p className="text-sm text-gray-800 whitespace-pre-wrap break-words mt-1">{d.statement}</p>
+                            ) : (
+                              <ErasedText />
+                            )}
                           </details>
                         </li>
                       ))}

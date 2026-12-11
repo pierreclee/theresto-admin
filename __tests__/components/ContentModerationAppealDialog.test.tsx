@@ -145,6 +145,13 @@ describe('Fiche d’une contestation', () => {
     expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('reporterStatement');
   });
 
+  it('contestation et décision anonymisées (lot 4) : mention de la durée de conservation', () => {
+    detail = { ...base, appeal: { ...base.appeal, explanation: null }, decision: { ...base.decision, statement: null } };
+    render(<ContentModerationAppealDialog appealId="a1" onClose={() => {}} />);
+    expect(screen.getAllByText("Effacé à l'issue de la durée de conservation")).toHaveLength(2);
+    expect(screen.queryByText('Mon avis est exact.')).toBeNull();
+  });
+
   it('contestation de signaleur traitée : motivation envoyée au signaleur affichée', () => {
     detail = { ...base, appeal: { ...base.appeal, role: 'reporter', status: 'decided', decidedAt: '2026-12-11T10:00:00Z',
       finalOutcome: 'rejected', finalStatement: 'Offre conforme.', finalReporterStatement: 'Votre signalement n’est pas retenu.' },
