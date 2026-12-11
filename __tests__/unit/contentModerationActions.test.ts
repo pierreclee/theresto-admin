@@ -650,7 +650,7 @@ describe('contestations', () => {
     rpc.mockResolvedValueOnce({ data: {
       appeal: { id: APPEAL_ID, role: 'author', channel: 'email', status: 'open', explanation: 'Mon avis est exact.',
         created_at: T0, decided_at: null, final_decision_id: null, final_outcome: null, final_statement: null,
-        final_sanction_lifted: false, email: 'x@y.fr', user_id: RID },
+        final_reporter_statement: 'Votre signalement est retenu.', final_sanction_lifted: false, email: 'x@y.fr', user_id: RID },
       decision: { id: TID, outcome: 'hidden', ground: 'terms', ground_detail: 'CGU 10.3', statement: 'Propos injurieux.',
         sanction: 'user_suspended', sanction_active: true, target_gone: false, report_count: 2, appeal_of: null,
         provisional_hidden_at: null, decided_by_email: 'admin@theresto.fr', created_at: T0 },
@@ -663,7 +663,7 @@ describe('contestations', () => {
     expect(r).toEqual({ ok: true, data: {
       appeal: { id: APPEAL_ID, role: 'author', channel: 'email', status: 'open', explanation: 'Mon avis est exact.',
         createdAt: T0, decidedAt: null, finalDecisionId: null, finalOutcome: null, finalStatement: null,
-        finalSanctionLifted: false },
+        finalReporterStatement: 'Votre signalement est retenu.', finalSanctionLifted: false },
       decision: { id: TID, outcome: 'hidden', ground: 'terms', groundDetail: 'CGU 10.3', statement: 'Propos injurieux.',
         sanction: 'user_suspended', sanctionActive: true, targetGone: false, reportCount: 2, appealOf: null,
         provisionalHiddenAt: null, decidedByEmail: 'admin@theresto.fr', createdAt: T0 },
@@ -706,17 +706,24 @@ describe('contestations', () => {
   it('décision : signaleur masqué avec fondement ; levée de sanction réservée à « auteur + maintenue »', async () => {
     invokeEdgeFunction.mockResolvedValue({ ok: true, data: { decisionId: 'n2', decisionOutcome: 'hidden' } });
     await decideModerationAppeal(appealDecision({ role: 'reporter', outcome: 'overturned', ground: 'terms',
-      groundDetail: ' CGU 10.3 ', liftSanction: true, sameAdminConfirmed: true }));
+      groundDetail: ' CGU 10.3 ', liftSanction: true, sameAdminConfirmed: true,
+      reporterStatement: '  Votre signalement est retenu après réexamen.  ' }));
     expect(invokeEdgeFunction).toHaveBeenLastCalledWith('content-moderation', expect.objectContaining({
-      outcome: 'overturned', ground: 'terms', groundDetail: 'CGU 10.3', liftSanction: false, sameAdminConfirmed: true }));
-    await decideModerationAppeal(appealDecision({ outcome: 'upheld', liftSanction: true }));
+      outcome: 'overturned', ground: 'terms', groundDetail: 'CGU 10.3', liftSanction: false, sameAdminConfirmed: true,
+      reporterStatement: 'Votre signalement est retenu après réexamen.' }));
+    await decideModerationAppeal(appealDecision({ outcome: 'upheld', liftSanction: true,
+      reporterStatement: 'Jamais envoyée pour une contestation de l’auteur.' }));
     expect(invokeEdgeFunction).toHaveBeenLastCalledWith('content-moderation', expect.objectContaining({
       outcome: 'upheld', ground: null, groundDetail: null, liftSanction: true }));
+    // Contestation de l'auteur : pas de motivation pour le signaleur (refusée par la base).
+    expect(invokeEdgeFunction.mock.calls.at(-1)?.[1]).not.toHaveProperty('reporterStatement');
   });
 
   it('décision : saisie invalide refusée sans appel', async () => {
     await expect(decideModerationAppeal(appealDecision({ role: 'reporter', outcome: 'overturned' })))
       .resolves.toEqual({ ok: false, code: 'invalid-argument', error: 'Choisissez le fondement de la décision.' });
+    await expect(decideModerationAppeal(appealDecision({ role: 'reporter', outcome: 'upheld' })))
+      .resolves.toEqual({ ok: false, code: 'invalid-argument', error: 'Motivation pour le signaleur : entre 10 et 2 000 caractères.' });
     await expect(decideModerationAppeal(appealDecision({ outcome: 'autre' as never })))
       .resolves.toEqual({ ok: false, code: 'invalid-argument', error: 'Issue inconnue : maintenue ou annulée.' });
     await expect(decideModerationAppeal(appealDecision({ appealId: 'x' })))

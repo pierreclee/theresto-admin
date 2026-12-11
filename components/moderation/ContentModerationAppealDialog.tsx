@@ -21,6 +21,8 @@ import {
   liftedReasonLabel,
   moderationReference,
   REPORTER_NAME_WARNING,
+  REPORTER_STATEMENT_HELP,
+  REPORTER_STATEMENT_MAX_LENGTH,
   SAME_ADMIN_CONFIRMATION,
   sanctionLabel,
   STATEMENT_MAX_LENGTH,
@@ -193,6 +195,12 @@ function AppealBody({
             {appeal.decidedAt && <span className="text-xs text-gray-500">le {formatInstant(appeal.decidedAt)}</span>}
           </p>
           {appeal.finalStatement && <p className="whitespace-pre-wrap break-words">{appeal.finalStatement}</p>}
+          {appeal.finalReporterStatement && (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-gray-500">Motivation envoyée au signaleur</p>
+              <p className="whitespace-pre-wrap break-words">{appeal.finalReporterStatement}</p>
+            </div>
+          )}
           {appeal.finalSanctionLifted && <p>Sanction levée.</p>}
         </Section>
       ) : (
@@ -217,10 +225,13 @@ function AppealDecisionForm({
   const statementId = useId();
   const statementHelpId = useId();
   const detailId = useId();
+  const reporterStatementId = useId();
+  const reporterStatementHelpId = useId();
   const [outcome, setOutcome] = useState<AppealOutcome | null>(null);
   const [ground, setGround] = useState<ModerationGround | null>(null);
   const [groundDetail, setGroundDetail] = useState('');
   const [statement, setStatement] = useState('');
+  const [reporterStatement, setReporterStatement] = useState('');
   const [liftSanction, setLiftSanction] = useState(false);
   const [sameAdminConfirmed, setSameAdminConfirmed] = useState(false);
   const [code, setCode] = useState('');
@@ -250,6 +261,7 @@ function AppealDecisionForm({
       statement,
       ground: showGround ? ground : null,
       groundDetail: showGround ? groundDetail : '',
+      reporterStatement: role === 'reporter' ? reporterStatement : '',
     };
     const invalid = appealDecisionError(role, outcome, input)
       ?? (detail.sameAdmin && !sameAdminConfirmed ? 'Cochez la confirmation pour réexaminer vous-même la décision.' : null)
@@ -269,6 +281,7 @@ function AppealDecisionForm({
         ground: input.ground,
         groundDetail: input.groundDetail.trim(),
         statement: statement.trim(),
+        ...(role === 'reporter' ? { reporterStatement: reporterStatement.trim() } : {}),
         liftSanction: canLift && liftSanction,
         sameAdminConfirmed: detail.sameAdmin && sameAdminConfirmed,
         totpCode: code,
@@ -393,6 +406,33 @@ function AppealDecisionForm({
           </div>
         </div>
       </div>
+
+      {role === 'reporter' && (
+        <div>
+          <label htmlFor={reporterStatementId} className="block text-xs font-medium text-gray-600 mb-1.5">
+            Motivation pour le signaleur
+          </label>
+          <textarea
+            id={reporterStatementId}
+            value={reporterStatement}
+            onChange={(e) => setReporterStatement(e.target.value)}
+            maxLength={REPORTER_STATEMENT_MAX_LENGTH}
+            rows={4}
+            required
+            aria-describedby={reporterStatementHelpId}
+            className={inputClass}
+          />
+          <div id={reporterStatementHelpId} className="flex justify-between gap-3 text-xs mt-1">
+            <span className="flex items-center gap-1.5 text-amber-700">
+              <AlertTriangle size={12} className="shrink-0" />
+              {REPORTER_STATEMENT_HELP}
+            </span>
+            <span className="tabular-nums flex-shrink-0 text-gray-400">
+              {reporterStatement.trim().length} / {REPORTER_STATEMENT_MAX_LENGTH.toLocaleString('fr-FR')}
+            </span>
+          </div>
+        </div>
+      )}
 
       {detail.sameAdmin && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 space-y-1.5">

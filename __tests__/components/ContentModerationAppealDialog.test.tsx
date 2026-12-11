@@ -21,7 +21,7 @@ const base: AppealDetail = {
   appeal: {
     id: 'a1', role: 'author', channel: 'app', status: 'open', explanation: 'Mon avis est exact.',
     createdAt: '2026-12-10T10:00:00Z', decidedAt: null, finalDecisionId: null, finalOutcome: null,
-    finalStatement: null, finalSanctionLifted: false,
+    finalStatement: null, finalReporterStatement: null, finalSanctionLifted: false,
   },
   decision: {
     id: 'd1', outcome: 'hidden', ground: 'terms', groundDetail: 'CGU 10.3', statement: 'Propos injurieux.',
@@ -110,6 +110,49 @@ describe('Fiche d’une contestation', () => {
     submit();
     expect(screen.getByText('Choisissez le fondement de la décision.')).toBeInTheDocument();
     expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('signaleur : motivation pour le signaleur obligatoire, avec compteur, puis envoyée', async () => {
+    detail = { ...base, appeal: { ...base.appeal, role: 'reporter' }, decision: { ...base.decision, outcome: 'rejected',
+      ground: null, groundDetail: null, sanction: 'none', sanctionActive: false } };
+    mutateAsync.mockResolvedValue({});
+    render(<ContentModerationAppealDialog appealId="a1" onClose={() => {}} />);
+    const field = screen.getByLabelText('Motivation pour le signaleur');
+    expect(field).toHaveAttribute('maxLength', '2000');
+    expect(screen.getByText('Ne nommez pas l’auteur du contenu ; cette motivation est envoyée au signaleur.')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Maintenir le rejet'));
+    fill('Offre conforme à nos conditions.');
+    submit();
+    expect(screen.getByText('Motivation pour le signaleur : entre 10 et 2 000 caractères.')).toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: '  Après réexamen, le contenu reste en ligne.  ' } });
+    expect(screen.getByText(/^42 \/ 2.000$/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/code/i), { target: { value: '123456' } });
+    submit();
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+      role: 'reporter', outcome: 'upheld', statement: 'Offre conforme à nos conditions.',
+      reporterStatement: 'Après réexamen, le contenu reste en ligne.' })));
+  });
+
+  it('auteur : pas de motivation pour le signaleur', async () => {
+    mutateAsync.mockResolvedValue({});
+    render(<ContentModerationAppealDialog appealId="a1" onClose={() => {}} />);
+    expect(screen.queryByLabelText('Motivation pour le signaleur')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Annuler : rétablir le contenu'));
+    fill('Avis conforme après réexamen.');
+    submit();
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty('reporterStatement');
+  });
+
+  it('contestation de signaleur traitée : motivation envoyée au signaleur affichée', () => {
+    detail = { ...base, appeal: { ...base.appeal, role: 'reporter', status: 'decided', decidedAt: '2026-12-11T10:00:00Z',
+      finalOutcome: 'rejected', finalStatement: 'Offre conforme.', finalReporterStatement: 'Votre signalement n’est pas retenu.' },
+      decision: { ...base.decision, outcome: 'rejected', ground: null, groundDetail: null, sanction: 'none', sanctionActive: false } };
+    render(<ContentModerationAppealDialog appealId="a1" onClose={() => {}} />);
+    expect(screen.getByText('Motivation envoyée au signaleur')).toBeInTheDocument();
+    expect(screen.getByText('Votre signalement n’est pas retenu.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Motivation pour le signaleur')).toBeNull();
   });
 
   it('refus de l’envoi (déjà traitée) : message affiché, fenêtre ouverte, code effacé', async () => {

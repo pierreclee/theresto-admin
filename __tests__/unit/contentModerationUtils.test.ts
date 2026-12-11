@@ -312,9 +312,18 @@ describe('contestations (lot 3)', () => {
     expect(appealDecisionError('reporter', 'overturned', base)).toBe('Choisissez le fondement de la décision.');
     expect(appealDecisionError('reporter', 'overturned', { ...base, ground: 'terms' }))
       .toBe('Précisez le fondement : catégorie de contenu illicite ou article des conditions.');
-    expect(appealDecisionError('reporter', 'overturned', { ...base, ground: 'terms', groundDetail: 'CGU 10.3' })).toBeNull();
+    const why = 'Votre signalement est retenu après réexamen.';
+    expect(appealDecisionError('reporter', 'overturned', { ...base, ground: 'terms', groundDetail: 'CGU 10.3', reporterStatement: why })).toBeNull();
     expect(appealDecisionError('reporter', 'upheld', { ...base, ground: 'terms' })).toBe("Un rejet n'a ni fondement ni sanction.");
-    expect(appealDecisionError('reporter', 'upheld', base)).toBeNull();
+    expect(appealDecisionError('reporter', 'upheld', { ...base, reporterStatement: why })).toBeNull();
+    // Motivation pour le signaleur : obligatoire sur sa contestation, 10 à 2 000 caractères.
+    const reporterError = 'Motivation pour le signaleur : entre 10 et 2 000 caractères.';
+    expect(appealDecisionError('reporter', 'upheld', base)).toBe(reporterError);
+    expect(appealDecisionError('reporter', 'upheld', { ...base, reporterStatement: '   court   ' })).toBe(reporterError);
+    expect(appealDecisionError('reporter', 'upheld', { ...base, reporterStatement: 'x'.repeat(2001) })).toBe(reporterError);
+    expect(appealDecisionError('reporter', 'overturned', { ...base, ground: 'terms', groundDetail: 'CGU 10.3' })).toBe(reporterError);
+    // Jamais exigée pour l'auteur.
+    expect(appealDecisionError('author', 'upheld', { ...base, reporterStatement: '' })).toBeNull();
     expect(appealDecisionError('author', 'upheld', { ...base, statement: 'court' })).toBe('Exposé des motifs : entre 10 et 4 000 caractères.');
   });
 

@@ -769,6 +769,7 @@ function pickAppealDetail(raw: unknown): AppealDetail {
       finalDecisionId: str(a.final_decision_id),
       finalOutcome: a.final_outcome ? outcomeOf(a.final_outcome) : null,
       finalStatement: str(a.final_statement),
+      finalReporterStatement: str(a.final_reporter_statement),
       finalSanctionLifted: a.final_sanction_lifted === true,
     },
     decision: {
@@ -869,7 +870,11 @@ export async function decideModerationAppeal(input: DecideAppealInput): Promise<
   const ground = input.ground ?? null;
   const statement = typeof input.statement === 'string' ? input.statement.trim() : '';
   const groundDetail = typeof input.groundDetail === 'string' ? input.groundDetail.trim() : '';
-  const inputError = appealDecisionError(input.role, input.outcome, { statement, ground, groundDetail });
+  // Motivation pour le signaleur : sur sa contestation seulement (refusée par la base pour l'auteur).
+  const reporterStatement = input.role === 'reporter' && typeof input.reporterStatement === 'string'
+    ? input.reporterStatement.trim()
+    : '';
+  const inputError = appealDecisionError(input.role, input.outcome, { statement, ground, groundDetail, reporterStatement });
   if (inputError) return invalid(inputError);
 
   const result = await invokeEdgeFunction<Record<string, unknown>>(FUNCTION_NAME, {
@@ -879,6 +884,7 @@ export async function decideModerationAppeal(input: DecideAppealInput): Promise<
     ground,
     groundDetail: groundDetail || null,
     statement,
+    ...(input.role === 'reporter' ? { reporterStatement } : {}),
     // Levée d'une sanction seulement sur une décision maintenue pour l'auteur (annulée : levée d'office).
     liftSanction: input.role === 'author' && input.outcome === 'upheld' && input.liftSanction === true,
     sameAdminConfirmed: input.sameAdminConfirmed === true,

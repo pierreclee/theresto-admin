@@ -30,6 +30,9 @@ export const PROVISIONAL_HIDE_DECISION_HOURS = 72;
 /** Bornes de la saisie d'une décision (mêmes que admin_decide_moderation). */
 export const STATEMENT_MIN_LENGTH = 10;
 export const STATEMENT_MAX_LENGTH = 4000;
+/** Motivation écrite pour le signaleur qui conteste (art. 20 § 5 DSA), comme p_reporter_statement. */
+export const REPORTER_STATEMENT_MIN_LENGTH = 10;
+export const REPORTER_STATEMENT_MAX_LENGTH = 2000;
 export const GROUND_DETAIL_MAX_LENGTH = 200;
 /** Longueur maximale de target_key (texte ou URL de photo de la fiche). */
 export const TARGET_KEY_MAX_LENGTH = 2048;
@@ -286,6 +289,9 @@ export const REJECTION_STATEMENT_TEMPLATE =
 
 /** Rappel affiché sous l'exposé des motifs (envoyé à l'auteur). */
 export const REPORTER_NAME_WARNING = 'Ne nommez jamais la personne qui a signalé.';
+/** Aide du champ « Motivation pour le signaleur » (contestation d'un signaleur). */
+export const REPORTER_STATEMENT_HELP =
+  'Ne nommez pas l’auteur du contenu ; cette motivation est envoyée au signaleur.';
 
 // ─── Toasts des écritures (informatifs, jamais de donnée personnelle) ─────────────
 
@@ -502,11 +508,13 @@ export const SAME_ADMIN_CONFIRMATION =
  * auteur + maintenue : fondement et précision facultatifs (repris de la décision contestée) ;
  * auteur + annulée : ni fondement ni précision ; signaleur + maintenue : ni l'un ni l'autre ;
  * signaleur + annulée (le contenu est masqué) : fondement et précision obligatoires.
+ * Signaleur : motivation pour le signaleur obligatoire (10 à 2 000 caractères) ; jamais pour
+ * l'auteur (refusée par la base).
  */
 export function appealDecisionError(
   role: AppealRole,
   outcome: AppealOutcome,
-  input: { statement: string; ground: ModerationGround | null; groundDetail: string },
+  input: { statement: string; ground: ModerationGround | null; groundDetail: string; reporterStatement?: string },
 ): string | null {
   const statementInvalid = statementError(input.statement);
   if (statementInvalid) return statementInvalid;
@@ -519,10 +527,20 @@ export function appealDecisionError(
   }
   if (role === 'reporter' && outcome === 'overturned') {
     if (!input.ground) return 'Choisissez le fondement de la décision.';
-    return groundDetailError(detail);
+    return groundDetailError(detail) ?? reporterStatementError(input.reporterStatement ?? '');
   }
   if (detail.length > GROUND_DETAIL_MAX_LENGTH) {
     return `Précision du fondement : ${GROUND_DETAIL_MAX_LENGTH} caractères au plus.`;
+  }
+  if (role === 'reporter') return reporterStatementError(input.reporterStatement ?? '');
+  return null;
+}
+
+/** Motivation pour le signaleur : entre 10 et 2 000 caractères (après nettoyage), ou null. */
+export function reporterStatementError(reporterStatement: string): string | null {
+  const length = reporterStatement.trim().length;
+  if (length < REPORTER_STATEMENT_MIN_LENGTH || length > REPORTER_STATEMENT_MAX_LENGTH) {
+    return 'Motivation pour le signaleur : entre 10 et 2 000 caractères.';
   }
   return null;
 }

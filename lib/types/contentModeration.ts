@@ -348,6 +348,8 @@ export interface AppealDetail {
     finalDecisionId: string | null;
     finalOutcome: ModerationOutcome | null;
     finalStatement: string | null;
+    /** Motivation envoyée au signaleur (contestation d'un signaleur traitée ; null sinon). */
+    finalReporterStatement: string | null;
     finalSanctionLifted: boolean;
   };
   decision: {
@@ -384,6 +386,8 @@ export interface DecideAppealInput {
   ground: ModerationGround | null;
   groundDetail: string;
   statement: string;
+  /** Motivation envoyée au signaleur : obligatoire sur sa contestation, ignorée pour l'auteur. */
+  reporterStatement?: string;
   liftSanction: boolean;
   sameAdminConfirmed: boolean;
 }
