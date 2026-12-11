@@ -4,7 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   acknowledgeModeratedChange,
   decideModeration,
+  decideModerationAppeal,
+  getModerationAppeal,
   getModerationTarget,
+  listModerationAppeals,
   listModerationQueue,
   provisionalHide,
   retryHeldFiles,
@@ -13,13 +16,17 @@ import {
 import {
   useAcknowledgeModeratedChange,
   useDecideModeration,
+  useDecideModerationAppeal,
+  useModerationAppeal,
+  useModerationAppeals,
   useModerationQueue,
   useModerationTarget,
   useProvisionalHide,
   useRetryHeldFiles,
   useViewModerationFile,
 } from '@/lib/hooks/useContentModeration';
-import type { DecideModerationInput, ModerationTargetRef } from '@/lib/types/contentModeration';
+import { verifyTotpCode } from '@/lib/auth/verifyTotp';
+import type { DecideAppealInput, DecideModerationInput, ModerationTargetRef } from '@/lib/types/contentModeration';
 
 // La fiche d'une cible est journalisée par sa RPC à chaque lecture : après une écriture, elle n'est
 // relue qu'après un masquage conservatoire, une reprise depuis la fiche ou un conflit, une seule fois.
@@ -27,8 +34,11 @@ import type { DecideModerationInput, ModerationTargetRef } from '@/lib/types/con
 jest.mock('@/lib/actions/contentModeration', () => ({
   acknowledgeModeratedChange: jest.fn(),
   decideModeration: jest.fn(),
+  decideModerationAppeal: jest.fn(),
+  getModerationAppeal: jest.fn(),
   getModerationTarget: jest.fn(),
   listModeratedChanges: jest.fn(),
+  listModerationAppeals: jest.fn(),
   listModerationQueue: jest.fn(),
   provisionalHide: jest.fn(),
   retryHeldFiles: jest.fn(),
@@ -194,5 +204,91 @@ describe('fiche relue après une écriture', () => {
     listQueue.mockResolvedValue({ ok: true, data: { tab: 'open', total: 0, items: [] } });
     renderHook(() => useModerationQueue('open', 1, null, null, 'hidden'), { wrapper });
     await waitFor(() => expect(listQueue).toHaveBeenCalledWith({ tab: 'open', page: 1, kind: null, restaurantId: null, outcome: null }));
+  });
+});
+
+// ─── Contestations (lot 3) ──────────────────────────────────────────────────
+
+describe('contestations', () => {
+  const APPEAL_ID = 'dddddddd-2222-4333-8444-555555555555';
+  const listAppeals = listModerationAppeals as jest.Mock;
+  const getAppeal = getModerationAppeal as jest.Mock;
+  const decideAppeal = decideModerationAppeal as jest.Mock;
+  const verify = verifyTotpCode as jest.Mock;
+  const appealInput: DecideAppealInput = {
+    appealId: APPEAL_ID, role: 'author', outcome: 'overturned', ground: null, groundDetail: '',
+    statement: 'Avis conforme après réexamen.', liftSanction: false, sameAdminConfirmed: false,
+  };
+
+  function setupAppeals() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = jest.spyOn(client, 'invalidateQueries');
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const view = renderHook(() => ({
+      list: useModerationAppeals('open', 2),
+      fiche: useModerationAppeal(APPEAL_ID),
+      decide: useDecideModerationAppeal(),
+    }), { wrapper });
+    return { client, invalidate, ...view };
+  }
+
+  beforeEach(() => {
+    listAppeals.mockResolvedValue({ ok: true, data: { total: 0, items: [] } });
+    getAppeal.mockResolvedValue({ ok: true, data: { appeal: { id: APPEAL_ID } } });
+  });
+
+  it('liste : statut et page transmis', async () => {
+    setupAppeals();
+    await waitFor(() => expect(listAppeals).toHaveBeenCalledWith({ status: 'open', page: 2 }));
+  });
+
+  it('fiche fermée (null) : aucune lecture', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    renderHook(() => useModerationAppeal(null), { wrapper });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(getAppeal).not.toHaveBeenCalled();
+  });
+
+  it('décision : TOTP vérifié, liste et cloche rechargées, fiche jamais relue (lecture journalisée)', async () => {
+    decideAppeal.mockResolvedValueOnce({ ok: true, data: { decisionId: 'n1', decisionOutcome: 'restored',
+      sanctionLifted: false, targetGone: false, filesHeld: 0, filesRestored: 1, filesFailed: 0, filesDeferred: 0,
+      appellantsNotified: 1, authorNotified: false, reportersNotified: 0 } });
+    const { result, invalidate } = setupAppeals();
+    await waitFor(() => expect(result.current.fiche.isSuccess).toBe(true));
+    await waitFor(() => expect(listAppeals).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await result.current.decide.mutateAsync({ ...appealInput, totpCode: '123456' });
+    });
+    expect(verify).toHaveBeenCalledWith('123456');
+    expect(decideAppeal).toHaveBeenCalledWith(appealInput);
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['contentModeration', 'appeals'] }));
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['notifications'] }));
+    await waitFor(() => expect(listAppeals).toHaveBeenCalledTimes(2));
+    expect(getAppeal).toHaveBeenCalledTimes(1);
+  });
+
+  it('refus (déjà traitée) : erreur lisible avec son code, fiche jamais relue', async () => {
+    decideAppeal.mockResolvedValueOnce({ ok: false, code: 'conflict', error: 'Cette contestation a déjà été traitée : rechargez la liste.' });
+    const { result } = setupAppeals();
+    await waitFor(() => expect(result.current.fiche.isSuccess).toBe(true));
+    await act(async () => {
+      await expect(result.current.decide.mutateAsync({ ...appealInput, totpCode: '123456' }))
+        .rejects.toMatchObject({ code: 'conflict', message: 'Cette contestation a déjà été traitée : rechargez la liste.' });
+    });
+    expect(getAppeal).toHaveBeenCalledTimes(1);
+  });
+
+  it('fiche fermée : rien n’est gardé dans le cache', async () => {
+    const { client, result, unmount } = setupAppeals();
+    await waitFor(() => expect(result.current.fiche.isSuccess).toBe(true));
+    unmount();
+    await waitFor(() =>
+      expect(client.getQueryCache().findAll({ queryKey: ['contentModeration', 'appeal'] })).toHaveLength(0));
   });
 });

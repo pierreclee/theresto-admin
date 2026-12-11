@@ -4,8 +4,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   acknowledgeModeratedChange,
   decideModeration,
+  decideModerationAppeal,
+  getModerationAppeal,
   getModerationTarget,
   listModeratedChanges,
+  listModerationAppeals,
   listModerationQueue,
   provisionalHide,
   retryHeldFiles,
@@ -16,11 +19,15 @@ import { ActionError, unwrapAction, type ActionOutcome } from '@/lib/api/actionR
 import { verifyTotpCode } from '@/lib/auth/verifyTotp';
 import { useToast } from '@/components/shared/Toaster';
 import {
+  appealDecisionToast,
   decisionToast,
   provisionalHideToast,
   retryHeldFilesToast,
 } from '@/lib/utils/contentModeration';
 import type {
+  AppealStatus,
+  DecideAppealInput,
+  DecideAppealResult,
   ModerationOutcome,
   ModerationQueueTab,
   ModerationTargetRef,
@@ -162,9 +169,10 @@ export class ContentModerationWriteError extends ActionError {
 /**
  * Écriture : code TOTP vérifié dans le navigateur (session AAL2, facteur récent), puis action
  * serveur, qui revérifie le facteur de moins de 5 minutes. Ensuite, même en cas d'erreur : file,
- * « À revoir » et cloche rechargées ; fiche seulement marquée périmée (`refetchType: 'none'` : sa
- * lecture est journalisée), puis relue une fois, si [refetchTarget] la désigne (masquage
- * conservatoire, reprise des fichiers depuis la fiche, conflit).
+ * « À revoir », contestations et cloche rechargées ; fiches (d'une cible, d'une contestation)
+ * seulement marquées périmées (`refetchType: 'none'` : leur lecture est journalisée), puis la fiche
+ * d'une cible relue une fois, si [refetchTarget] la désigne (masquage conservatoire, reprise des
+ * fichiers depuis la fiche, conflit).
  */
 function useModerationMutation<I, R>(
   run: (input: I) => Promise<ActionOutcome<R>>,
@@ -189,6 +197,8 @@ function useModerationMutation<I, R>(
         queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'queue'] }),
         queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'changes'] }),
         queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'target'], refetchType: 'none' }),
+        queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'appeals'] }),
+        queryClient.invalidateQueries({ queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'appeal'], refetchType: 'none' }),
         queryClient.invalidateQueries({ queryKey: ['notifications'] }),
       ]);
       const target = refetchTarget?.(input as unknown as I, error);
@@ -233,5 +243,46 @@ export function useRetryHeldFiles() {
     () => retryHeldFiles(),
     (data) => retryHeldFilesToast(data),
     (input) => (input.target ? pickTarget(input.target) : null),
+  );
+}
+
+// ─── Contestations (lot 3, art. 20 DSA) ──────────────────────────────────────
+
+const appealKey = (appealId: string | null) => [...CONTENT_MODERATION_QUERY_KEY, 'appeal', appealId] as const;
+
+/** Onglet « Contestations » : ouvertes ou traitées, pages à partir de 1 (sans journal). */
+export function useModerationAppeals(status: AppealStatus, page: number, enabled = true) {
+  return useQuery({
+    queryKey: [...CONTENT_MODERATION_QUERY_KEY, 'appeals', status, page],
+    enabled,
+    queryFn: () => unwrapAction(listModerationAppeals({ status, page })).catch(readFailure),
+    staleTime: 30 * 1000,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[3] === status ? keepPreviousData(previous) : undefined,
+  });
+}
+
+/**
+ * Fiche d'une contestation (journalisée par sa RPC, view_moderation_appeal) : lue à l'ouverture,
+ * jamais gardée après la fermeture (gcTime 0), jamais relue d'elle-même.
+ */
+export function useModerationAppeal(appealId: string | null) {
+  return useQuery({
+    queryKey: appealKey(appealId),
+    queryFn: () => unwrapAction(getModerationAppeal(appealId!)).catch(readFailure),
+    enabled: !!appealId,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+}
+
+/** Décision sur contestation ; ensuite contestations, file, historique et cloche rechargés. */
+export function useDecideModerationAppeal() {
+  return useModerationMutation<DecideAppealInput, DecideAppealResult>(
+    decideModerationAppeal,
+    (data) => appealDecisionToast(data),
   );
 }
