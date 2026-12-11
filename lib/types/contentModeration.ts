@@ -168,7 +168,8 @@ export interface TargetDecision {
   outcome: string;
   ground: string | null;
   groundDetail: string | null;
-  statement: string;
+  /** Exposé des motifs ; null : effacé à l'issue de sa durée de conservation (lot 4). */
+  statement: string | null;
   sanction: string;
   provisionalHiddenAt: string | null;
   targetGone: boolean;
@@ -342,7 +343,8 @@ export interface AppealDetail {
     role: AppealRole;
     channel: AppealChannel;
     status: AppealStatus;
-    explanation: string;
+    /** Explication de la personne ; null : effacée à l'issue de sa durée de conservation (lot 4). */
+    explanation: string | null;
     createdAt: string;
     decidedAt: string | null;
     finalDecisionId: string | null;
@@ -357,7 +359,8 @@ export interface AppealDetail {
     outcome: ModerationOutcome;
     ground: ModerationGround | null;
     groundDetail: string | null;
-    statement: string;
+    /** Exposé des motifs ; null : effacé à l'issue de sa durée de conservation (lot 4). */
+    statement: string | null;
     sanction: string;
     /** Sanction encore en vigueur : levée possible (case « Lever la sanction »). */
     sanctionActive: boolean;

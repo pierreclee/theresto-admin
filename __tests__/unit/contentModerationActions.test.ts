@@ -335,6 +335,16 @@ describe('fiche et identité', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('décision anonymisée (lot 4) : exposé à null, pas de chaîne vide ni "null"', async () => {
+    rpc.mockResolvedValue({ data: { ...targetRow, decisions: [{ decision_id: 'd1', outcome: 'rejected', ground: null,
+      ground_detail: null, statement: null, sanction: 'none', provisional_hidden_at: null, target_gone: false,
+      target_side: 'client', decided_by_email: null, created_at: T0, report_count: 1 }] }, error: null });
+    const result = await getModerationTarget({ kind: 'review', id: TID, key: '' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.decisions[0].statement).toBeNull();
+  });
+
   it('fiche introuvable (PT404 / P0Y04) : not-found, jamais le message brut', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: 'PT404', hint: 'P0Y04', message: "Ce contenu n'existe plus." } });
     const result = await getModerationTarget({ kind: 'review', id: TID, key: '' });
@@ -675,6 +685,24 @@ describe('contestations', () => {
     } });
     expect(JSON.stringify(r)).not.toContain('x@y.fr');
     expect(JSON.stringify(r)).not.toContain('secret');
+  });
+
+  it('fiche anonymisée (lot 4) : explication et exposé à null, pas de chaîne vide ni "null"', async () => {
+    rpc.mockResolvedValueOnce({ data: {
+      appeal: { id: APPEAL_ID, role: 'reporter', channel: 'app', status: 'decided', explanation: null,
+        created_at: T0, decided_at: T0, final_decision_id: null, final_outcome: 'confirmed', final_statement: null,
+        final_reporter_statement: null, final_sanction_lifted: false },
+      decision: { id: TID, outcome: 'rejected', ground: null, ground_detail: null, statement: null,
+        sanction: 'none', sanction_active: false, target_gone: false, report_count: 1, appeal_of: null,
+        provisional_hidden_at: null, decided_by_email: null, created_at: T0 },
+      target: { kind: 'review', id: TID, key: '' }, restaurant: null, masking: null,
+      other_open_appeals: 0, same_admin: false,
+    }, error: null });
+    const r = await getModerationAppeal(APPEAL_ID);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.appeal.explanation).toBeNull();
+    expect(r.data.decision.statement).toBeNull();
   });
 
   it('fiche : identifiant invalide → introuvable sans appel ; P0Y04 → introuvable', async () => {
