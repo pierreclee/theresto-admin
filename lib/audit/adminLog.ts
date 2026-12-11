@@ -10,7 +10,7 @@ import { ADMIN_LOG_FAILED_MESSAGE } from '@/lib/audit/messages';
 // access_request : demandes d'ouverture d'un espace restaurant (target_id : id de la demande).
 // booking, privatization : fiche client (réservation, privatisation, conversation et fichiers liés).
 export type AdminTargetType =
-  | 'user' | 'restaurant' | 'kbis' | 'config' | 'link' | 'access_request' | 'booking' | 'privatization';
+  | 'user' | 'restaurant' | 'kbis' | 'config' | 'link' | 'access_request' | 'booking' | 'privatization' | 'content';
 
 export interface AdminLogEntry {
   action: string;

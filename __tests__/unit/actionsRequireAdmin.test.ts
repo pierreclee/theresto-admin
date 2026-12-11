@@ -48,10 +48,21 @@ function firstCallPos(node: ts.Node, name: string): number {
   return pos;
 }
 
-/** Vrai si l'instruction est `await requireAdmin();` ou `const x = await requireAdmin();`. */
-function isTopLevelRequireAdmin(stmt: ts.Statement): boolean {
+/**
+ * Fonctions locales du fichier qui enveloppent requireAdmin() pour rendre un refus typé au lieu de
+ * lever (session périmée : sinon la Server Action répond 500). Seule `authorize` est admise.
+ */
+function localAdminGuards(sf: ts.SourceFile): string[] {
+  return sf.statements.flatMap((stmt) =>
+    ts.isFunctionDeclaration(stmt) && stmt.name?.text === 'authorize' && stmt.body
+      && firstCallPos(stmt.body, 'requireAdmin') !== -1 ? ['authorize'] : []);
+}
+
+/** Vrai si l'instruction est `await requireAdmin();` (ou `await authorize();` local) ou `const x = await …`. */
+function isTopLevelRequireAdmin(stmt: ts.Statement, guards: string[] = []): boolean {
   const awaited = (e: ts.Expression | undefined) =>
-    !!e && ts.isAwaitExpression(e) && isCallTo(e.expression, 'requireAdmin');
+    !!e && ts.isAwaitExpression(e)
+    && (isCallTo(e.expression, 'requireAdmin') || guards.some((g) => isCallTo(e.expression, g)));
   if (ts.isExpressionStatement(stmt)) return awaited(stmt.expression);
   if (ts.isVariableStatement(stmt)) return stmt.declarationList.declarations.some((d) => awaited(d.initializer));
   return false;
@@ -93,10 +104,11 @@ describe('Server Actions : requireAdmin() avant la clé service', () => {
   it.each(actionFiles.map((f) => [rel(f), f]))('%s', (_name, file) => {
     const sf = parse(file);
     const { actions, unsupported } = exportedActions(sf);
+    const guards = localAdminGuards(sf);
     const problems: string[] = unsupported.map((u) => `export non analysable : ${u}`);
     for (const { name, body } of actions) {
       if (!body) { problems.push(`${name} : pas de corps`); continue; }
-      const guard = body.statements.find(isTopLevelRequireAdmin);
+      const guard = body.statements.find((st) => isTopLevelRequireAdmin(st, guards));
       if (!guard) {
         problems.push(`${name} : n'appelle pas « await requireAdmin() » au premier niveau du corps`);
         continue;

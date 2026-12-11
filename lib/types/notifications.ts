@@ -13,6 +13,10 @@ export type NotificationKind =
   | 'privatization_incident'
   | 'incident_commission_refund'
   | 'ontime_contested'
+  | 'content_report'
+  | 'moderated_content_changed'
+  | 'provisional_hide_overdue'
+  | 'moderation_appeal'
   | 'restaurant_alert'
   | 'erasure_blocked'
   | 'new_accounts';

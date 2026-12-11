@@ -195,9 +195,11 @@ export async function updateRestaurantAction(
   return { restaurant: data as Restaurant, auditLogged };
 }
 
+const SUSPENSION_REASON_MAX_LENGTH = 1000;
+
 // Approval and refusal go through the admin-onboarding Edge Function (status
 // update + owner email), with the admin's own session: the function checks
-// the admin claim. Suspension is a plain status update.
+// the admin claim. Suspension is a plain status update, with its reason.
 // Errors are returned, not thrown: production hides thrown messages.
 // auditLogged=false si le journal n'a pas pu être écrit (statut déjà changé, D2) : écrit ici
 // pour la suspension, renvoyé par l'Edge Function admin-onboarding pour l'approbation et le refus.
@@ -210,12 +212,21 @@ export async function approveRestaurantAction(
   const admin = await requireAdmin();
 
   if (status === 'suspended') {
+    // Motif exigé par ApprovalModal, enregistré avec la suspension (restaurants.moderation_reason,
+    // écrit en clé service : protect_restaurant_admin_fields le refuse à toute autre requête),
+    // borné comme la décision de modération (1000 caractères).
+    const motive = reason?.trim().slice(0, SUSPENSION_REASON_MAX_LENGTH) ?? '';
+    if (!motive) return { ok: false, error: 'Indiquez le motif de la suspension.' };
     const adminDb = await getAdminClient();
     const { error } = await adminDb.from('restaurants')
-      .update({ approval_status: 'suspended', updated_at: new Date().toISOString() })
+      .update({ approval_status: 'suspended', moderation_reason: motive, updated_at: new Date().toISOString() })
       .eq('id', restaurantId);
     if (error) return { ok: false, error: error.message };
-    const auditLogged = await logAdminAction(admin, { action: 'suspend_restaurant', targetType: 'restaurant', targetId: restaurantId });
+    // Jamais le texte du motif dans le journal (il peut nommer une personne).
+    const auditLogged = await logAdminAction(admin, {
+      action: 'suspend_restaurant', targetType: 'restaurant', targetId: restaurantId,
+      details: { hasReason: true },
+    });
     return { ok: true, auditLogged };
   }
   // Approbation et refus : journalisés par l'Edge Function admin-onboarding.
@@ -233,6 +244,20 @@ export async function approveRestaurantAction(
       message = body?.error?.message ?? message;
     }
     return { ok: false, error: message };
+  }
+  if (status === 'approved') {
+    // Levée d'une suspension (ou approbation) : le motif de suspension n'a plus lieu d'être.
+    // L'Edge Function ne touche pas à cette colonne ; effacée ici en clé service, seulement si
+    // le restaurant est bien approuvé. Approbation rejouable si l'effacement échoue.
+    const adminDb = await getAdminClient();
+    const { error: clearError } = await adminDb.from('restaurants')
+      .update({ moderation_reason: null })
+      .eq('id', restaurantId)
+      .eq('approval_status', 'approved')
+      .not('moderation_reason', 'is', null);
+    if (clearError) {
+      return { ok: false, error: "Restaurant approuvé, mais le motif de suspension n'a pas pu être effacé. Réessayez." };
+    }
   }
   return { ok: true, auditLogged: data?.data?.auditLogged !== false };
 }

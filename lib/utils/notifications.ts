@@ -46,6 +46,18 @@ export function notificationTitle(
       return 'Commission d’incident à rendre au restaurant';
     case 'ontime_contested':
       return `${n} ${plural(n, 'contestation OnTime à trancher', 'contestations OnTime à trancher')}`;
+    case 'content_report':
+      // Agrégat par cible (une cible compte une fois, quel que soit son nombre de signalements).
+      return item.subkind === 'urgent'
+        ? `${n} ${plural(n, 'contenu signalé (urgent)', 'contenus signalés (urgents)')}`
+        : `${n} ${plural(n, 'contenu signalé', 'contenus signalés')}`;
+    case 'moderated_content_changed':
+      return 'Contenu modifié après un masquage';
+    case 'provisional_hide_overdue':
+      return 'Masquage conservatoire sans décision depuis 72 h';
+    case 'moderation_appeal':
+      // Agrégat de toutes les contestations ouvertes (critique au-delà de 7 jours pour la plus ancienne).
+      return `${n} ${plural(n, 'contestation de modération à examiner', 'contestations de modération à examiner')}`;
     case 'restaurant_alert':
       return item.subkind ? alertKindLabel(item.subkind) : 'Alerte d’un restaurant';
     case 'erasure_blocked':
@@ -91,6 +103,22 @@ export function relativeTime(iso: string | null, now: number = Date.now()): stri
   return new Date(t).toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Paris',
   });
+}
+
+/**
+ * Ancienneté affichée sous le titre. Pour les signalements à traiter, la date du flux est celle du
+ * plus récent (le flux ne donne pas le plus ancien) : on le dit, sans laisser croire que c'est
+ * l'ancienneté de la file. Pour les contestations, c'est la plus ancienne encore ouverte.
+ */
+export function notificationWhen(
+  item: Pick<NotificationItem, 'kind' | 'occurredAt'>,
+  now: number = Date.now(),
+): string | null {
+  const when = relativeTime(item.occurredAt, now);
+  if (!when) return null;
+  if (item.kind === 'content_report') return `dernier signalement ${when}`;
+  if (item.kind === 'moderation_appeal') return `plus ancienne ${when}`;
+  return when;
 }
 
 /** Chemin interne sûr : « /… » sans « // » ni « /\ » ; sinon le tableau de bord. */

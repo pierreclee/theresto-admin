@@ -67,13 +67,16 @@ describe('écritures journalisées', () => {
   });
 
   it('suspension d un restaurant', async () => {
-    await expect(approveRestaurantAction('r1', 'suspended')).resolves.toEqual({ ok: true, auditLogged: true });
-    expect(logged()).toEqual([expect.objectContaining({ action: 'suspend_restaurant', target_type: 'restaurant', target_id: 'r1' })]);
+    await expect(approveRestaurantAction('r1', 'suspended', 'Plaintes de Jean Dupont')).resolves.toEqual({ ok: true, auditLogged: true });
+    expect(logged()).toEqual([expect.objectContaining({
+      action: 'suspend_restaurant', target_type: 'restaurant', target_id: 'r1', details: { hasReason: true },
+    })]);
+    expect(JSON.stringify(logged())).not.toContain('Dupont');
   });
 
   it('suspension : journal en échec, auditLogged=false (écriture déjà faite)', async () => {
     insert.mockResolvedValue({ error: { code: '42501' } });
-    await expect(approveRestaurantAction('r1', 'suspended')).resolves.toEqual({ ok: true, auditLogged: false });
+    await expect(approveRestaurantAction('r1', 'suspended', 'Motif')).resolves.toEqual({ ok: true, auditLogged: false });
     expect(update).toHaveBeenCalled();
   });
 

@@ -10,6 +10,7 @@ import { useRestaurants } from '@/lib/hooks/useRestaurants';
 import { TO_REVIEW_STATUSES } from '@/lib/constants/approval';
 import { useOpenIncidentCount } from '@/lib/hooks/usePrivatizationIncidents';
 import { useOntimePendingCount } from '@/lib/hooks/useOntime';
+import { useModerationOpenCount } from '@/lib/hooks/useContentModeration';
 import { useAdminBadgesEnabled } from '@/lib/hooks/useNotifications';
 import {
   LayoutDashboard,
@@ -26,6 +27,7 @@ import {
   Scale,
   Inbox,
   Ban,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 
@@ -36,6 +38,7 @@ const routes: { href: string; label: string; icon: React.ElementType; exact?: bo
   { href: '/access-requests', label: 'Demandes d’espace', icon: Inbox },
   { href: '/users', label: 'Utilisateurs', icon: Users },
   { href: '/blocked-customers', label: 'Clients bloqués', icon: Ban },
+  { href: '/moderation', label: 'Modération', icon: ShieldAlert },
   { href: '/ontime', label: 'OnTime', icon: Timer },
   { href: '/incidents', label: 'Incidents de paiement', icon: AlertTriangle },
   { href: '/disputes', label: 'Litiges', icon: Scale },
@@ -56,6 +59,7 @@ export function Sidebar() {
   const { data: pendingData } = useRestaurants({ status: TO_REVIEW_STATUSES }, { enabled: badgesEnabled });
   const openIncidentCount = useOpenIncidentCount(badgesEnabled);
   const ontimePendingCount = useOntimePendingCount(badgesEnabled);
+  const moderationOpenCount = useModerationOpenCount(badgesEnabled);
 
   // Tiroir (téléphone) : fermé par le voile, Échap, un lien ou un changement de route.
   const { open, setOpen, menuButtonRef } = useSidebarDrawer();
@@ -155,7 +159,9 @@ export function Sidebar() {
                 ? openIncidentCount
                 : route.href === '/ontime'
                   ? ontimePendingCount
-                  : 0;
+                  : route.href === '/moderation'
+                    ? moderationOpenCount
+                    : 0;
 
           return (
             <Link
