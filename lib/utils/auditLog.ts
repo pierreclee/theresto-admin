@@ -75,6 +75,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   view_restaurant: 'Restaurant consulté',
   view_kbis: 'Kbis consulté',
   verify_kbis: 'Kbis vérifié',
+  set_restaurant_demo: 'Restaurant de démo réglé',
   view_restaurant_billing: 'Facturation du restaurant consultée',
   update_restaurant: 'Restaurant modifié',
   suspend_restaurant: 'Restaurant suspendu',

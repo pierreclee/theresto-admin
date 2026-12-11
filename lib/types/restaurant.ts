@@ -44,6 +44,11 @@ export interface Restaurant {
   kbis_submitted_at?: string | null;
   /** Date de la vérification du Kbis par un admin (admin_mark_kbis_verified) ; NULL sinon. */
   kbis_verified_at?: string | null;
+  /**
+   * Restaurant de démonstration : absent de la vitrine des clients (App, widget), Hub inchangé.
+   * Écrit par admin_set_restaurant_demo seulement ; `undefined` : migration absente de la base.
+   */
+  is_demo?: boolean;
   /** Dates de la validation et du refus par l'admin (admin-onboarding). */
   approval_approved_at?: string | null;
   approval_rejected_at?: string | null;

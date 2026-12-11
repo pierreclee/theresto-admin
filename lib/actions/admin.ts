@@ -170,6 +170,42 @@ export async function markKbisVerifiedAction(
   return { ok: true, data: { verifiedAt: typeof raw === 'string' && raw !== '' ? raw : null } };
 }
 
+/**
+ * Restaurant de démonstration (RPC admin_set_restaurant_demo, clé service) : absent de la vitrine
+ * des clients (App, widget), Hub inchangé. Journal set_restaurant_demo écrit AVANT l'appel : sans
+ * ligne au journal, rien n'est enregistré (refus typé audit-log-failed).
+ */
+export async function setRestaurantDemoAction(
+  restaurantId: string,
+  isDemo: boolean,
+): Promise<{ ok: true; data: { isDemo: boolean } } | { ok: false; code?: string; error: string }> {
+  const admin = await requireAdmin();
+  if (typeof restaurantId !== 'string' || !UUID_RE.test(restaurantId)) {
+    return { ok: false, code: 'invalid-argument', error: 'Restaurant introuvable.' };
+  }
+  if (typeof isDemo !== 'boolean') {
+    return { ok: false, code: 'invalid-argument', error: 'Valeur invalide.' };
+  }
+  if (!(await logAdminAction(admin, {
+    action: 'set_restaurant_demo', targetType: 'restaurant', targetId: restaurantId, details: { is_demo: isDemo },
+  }))) {
+    return adminLogRefusal(ADMIN_LOG_WRITE_FAILED_MESSAGE);
+  }
+  const adminDb = await getAdminClient();
+  const { error } = await adminDb.rpc('admin_set_restaurant_demo', {
+    p_restaurant: restaurantId, p_is_demo: isDemo, p_admin: admin.id,
+  });
+  if (error) {
+    // Code seulement : jamais le message brut de la base.
+    console.error('[setRestaurantDemoAction] refus de la base :', error.code ?? 'erreur');
+    // Refus de la base : PT404 restaurant inconnu ou anonymisé, 42501 pas un admin.
+    if (error.code === 'PT404') return { ok: false, code: 'not-found', error: 'Restaurant introuvable.' };
+    if (error.code === '42501') return { ok: false, code: 'permission-denied', error: 'Compte administrateur requis.' };
+    return { ok: false, code: error.code ?? 'internal', error: 'Impossible d’enregistrer le réglage. Réessayez.' };
+  }
+  return { ok: true, data: { isDemo } };
+}
+
 /** auditLogged=false si l'écriture du journal échoue (la modification est alors déjà faite, D2). */
 export async function updateRestaurantAction(
   restaurantId: string,
