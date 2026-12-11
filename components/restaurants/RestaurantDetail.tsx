@@ -24,6 +24,7 @@ import {
   FileText,
   Landmark,
   UserRound,
+  FlaskConical,
 } from 'lucide-react';
 import type { Restaurant } from '@/lib/types/restaurant';
 import { OnlineCommissionModal } from './OnlineCommissionModal';
@@ -41,6 +42,7 @@ import { SubscriptionModal } from './SubscriptionModal';
 import { Modal } from '@/components/shared/Modal';
 import { useMarkKbisVerified } from '@/lib/hooks/useRestaurants';
 import { ApprovalModal } from './ApprovalModal';
+import { DemoListingModal } from './DemoListingModal';
 import { EditRestaurantModal } from './EditRestaurantModal';
 import { TO_REVIEW_STATUSES } from '@/lib/constants/approval';
 import { adminApi } from '@/lib/api/admin';
@@ -404,7 +406,7 @@ export function RestaurantDetail({ restaurant }: Props) {
   const onlineRate = commission?.onlineRate ?? null;
   const privatizationRate = commission?.privatizationRate ?? null;
   const [modal, setModal] = useState<
-    'fee' | 'feeReset' | 'privatizationFee' | 'privatizationFeeReset' | 'subscription' | 'approval' | 'edit' | null
+    'fee' | 'feeReset' | 'privatizationFee' | 'privatizationFeeReset' | 'subscription' | 'approval' | 'edit' | 'demo' | null
   >(null);
 
   const formatCurrency = (v: number) =>
@@ -755,6 +757,18 @@ export function RestaurantDetail({ restaurant }: Props) {
               sublabel={`Actuellement : ${approvalCfg.label}`}
               onClick={() => setModal('approval')}
             />
+            {/* Colonne absente (migration pas encore passée) : réglage masqué. */}
+            {restaurant.is_demo !== undefined && (
+              <ActionRow
+                icon={FlaskConical}
+                label="Restaurant de démo"
+                sublabel={restaurant.is_demo
+                  ? 'Oui — absent de l’App et du widget'
+                  : 'Non — visible des clients'}
+                onClick={() => setModal('demo')}
+                accent={restaurant.is_demo}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -791,6 +805,14 @@ export function RestaurantDetail({ restaurant }: Props) {
           restaurantId={restaurant.id}
           restaurantName={restaurant.name}
           currentStatus={(restaurant.approval_status ?? restaurant.approvalStatus) as 'pending' | 'approved' | 'rejected' | 'suspended'}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal === 'demo' && (
+        <DemoListingModal
+          restaurantId={restaurant.id}
+          isDemo={restaurant.is_demo === true}
           onClose={() => setModal(null)}
         />
       )}

@@ -10,6 +10,7 @@ export const adminApi = {
   updateRestaurant: actions.updateRestaurantAction,
   getKbisUrl: actions.getKbisUrlAction,
   markKbisVerified: actions.markKbisVerifiedAction,
+  setRestaurantDemo: actions.setRestaurantDemoAction,
   approveRestaurant: actions.approveRestaurantAction,
   updateSubscriptionPlan: actions.updateSubscriptionPlanAction,
   getAuditLogs: (filters: Parameters<typeof actions.getAuditLogsAction>[0]) =>

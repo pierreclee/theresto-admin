@@ -118,6 +118,18 @@ export function useUpdateSubscription() {
 }
 
 /** « Kbis vérifié » : fiche, listes et cloche relues (l'élément « Kbis à vérifier » disparaît). */
+export function useSetRestaurantDemo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ restaurantId, isDemo }: { restaurantId: string; isDemo: boolean }) =>
+      unwrapAction(adminApi.setRestaurantDemo(restaurantId, isDemo)),
+    onSuccess: (_data, { restaurantId }) => {
+      queryClient.invalidateQueries({ queryKey: ['restaurant', restaurantId] });
+      queryClient.invalidateQueries({ queryKey: ['restaurants'] });
+    },
+  });
+}
+
 export function useMarkKbisVerified() {
   const queryClient = useQueryClient();
   return useMutation({
