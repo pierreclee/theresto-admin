@@ -312,7 +312,10 @@ avec `components/users/ModerationModal.tsx`, modération des comptes).
   maintenue ou annulée ; fondement repris et modifiable (auteur, maintenue) ou obligatoire avec sa précision
   (signaleur, annulée : le contenu est masqué), interdit sinon ; case « Lever la sanction » (auteur, maintenue,
   sanction en vigueur ; levée d'office si annulée) ; motivation de 10 à 4 000 caractères (envoyée à l'auteur,
-  jamais au signaleur). L'admin qui a pris la décision contestée doit cocher « Je suis seul à pouvoir
+  jamais au signaleur) ; sur la contestation d'un signaleur, « Motivation pour le signaleur » obligatoire
+  (10 à 2 000 caractères, compteur, art. 20 § 5 DSA : « Ne nommez pas l'auteur du contenu ; cette motivation
+  est envoyée au signaleur. », `reporterStatement`), affichée ensuite dans la contestation traitée
+  (`final_reporter_statement`). L'admin qui a pris la décision contestée doit cocher « Je suis seul à pouvoir
   réexaminer cette décision… » (journalisé). Refus traduits : déjà traitée (409), même admin sans confirmation
   (412), introuvable (404). Pas de sanction automatique d'un signaleur, pas de saisie manuelle de
   contestation. La reprise de l'en-tête renvoie aussi les issues de contestation non envoyées
