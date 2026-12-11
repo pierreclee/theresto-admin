@@ -538,6 +538,9 @@ describe('décision', () => {
     ['permission-denied', 'A recent two-factor verification is required', 'permission-denied', RECENT_MFA_REQUIRED_MESSAGE],
     ['unauthenticated', 'Invalid token', 'unauthenticated', 'Session expirée. Reconnectez-vous puis réessayez.'],
     ['audit-log-failed', ADMIN_LOG_FAILED_MESSAGE, 'audit-log-failed', ADMIN_LOG_FAILED_MESSAGE],
+    // P0Y18 (lot 4) : contenu mis de côté purgé par la conservation, il ne peut plus être remis.
+    ['failed-precondition', 'texte brut', 'failed-precondition',
+      "Contenu supprimé à l'issue de sa durée de conservation : il ne peut plus être remis."],
     ['internal', 'duplicate key value violates unique constraint "x"', 'internal', "La décision n'a pas pu être enregistrée. Réessayez."],
     [undefined, 'Edge Function returned a non-2xx status code', 'internal', "La décision n'a pas pu être enregistrée. Réessayez."],
   ])('refus %s de la fonction traduit', async (code, raw, expectedCode, expectedMessage) => {

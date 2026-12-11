@@ -78,6 +78,8 @@ type Failure = { ok: false; code: string; error: string };
 const NOT_FOUND_MESSAGE = 'Contenu introuvable ou déjà traité : rechargez la file.';
 const CONFLICT_MESSAGE = 'Un nouveau signalement est arrivé : rouvrez la fiche.';
 const ALREADY_HIDDEN_MESSAGE = 'Ce contenu est déjà masqué.';
+/** P0Y18 (lot 4) : contenu mis de côté purgé par la conservation, rejet ou rétablissement impossible. */
+const PURGED_MESSAGE = "Contenu supprimé à l'issue de sa durée de conservation : il ne peut plus être remis.";
 const INVALID_MESSAGE = 'Saisie refusée : vérifiez la décision puis réessayez.';
 const SESSION_MESSAGE = 'Session expirée. Reconnectez-vous puis réessayez.';
 
@@ -132,6 +134,8 @@ function functionFailure(result: { code?: string; error: string }, fallback: str
       return { ok: false, code: 'unauthenticated', error: SESSION_MESSAGE };
     case 'audit-log-failed':
       return { ok: false, code: 'audit-log-failed', error: ADMIN_LOG_FAILED_MESSAGE };
+    case 'failed-precondition':
+      return { ok: false, code: 'failed-precondition', error: PURGED_MESSAGE };
     default:
       console.error('[moderation] refus de l Edge Function :', result.code ?? 'erreur');
       return { ok: false, code: 'internal', error: fallback };
