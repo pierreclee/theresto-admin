@@ -66,6 +66,15 @@ const EXEMPT: Record<string, string> = {
   retryHeldFiles:
     'journalisée par l Edge Function content-moderation (retry_moderation_files), écrit avant la reprise : '
     + 'refusée (503) si le journal échoue',
+  // Contestations (lot 3, contrat docs/features/content-moderation.md §24 à §30, dépôt theresto_app)
+  listModerationAppeals:
+    'RPC admin_moderation_appeals : identifiants, types, rôles et dates, ni explication ni identité (aucun journal '
+    + 'par contrat) ; la fiche ouverte ensuite est journalisée par admin_moderation_appeal',
+  getModerationAppeal:
+    'journalisée par la RPC admin_moderation_appeal (view_moderation_appeal), même transaction',
+  decideModerationAppeal:
+    'journalisée par l Edge Function content-moderation, via la RPC admin_decide_appeal (decide_moderation_appeal, '
+    + 'confirmation « même admin » comprise), même transaction que la décision',
   // customerBlocks.ts : les RPC admin_* écrivent elles-mêmes platform_logs, dans la même
   // transaction (migration 20261222110000_crm_customer_blocklist.sql, section 7, dépôt theresto_app)
   listCustomerBlocksAction: 'journalisée par la RPC admin_customer_blocks (customer_blocks_viewed), même transaction',

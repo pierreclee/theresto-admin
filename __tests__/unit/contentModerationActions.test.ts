@@ -193,7 +193,7 @@ describe('file « À traiter » et « Historique »', () => {
     await listModerationQueue({ tab: 'open', page: 1, outcome: 'hidden' });
     expect(rpc.mock.calls[0][1]).not.toHaveProperty('p_outcome');
     rpc.mockClear();
-    await expect(listModerationQueue({ tab: 'history', page: 1, outcome: 'restored' as never }))
+    await expect(listModerationQueue({ tab: 'history', page: 1, outcome: 'autre' as never }))
       .resolves.toMatchObject({ ok: false, code: 'invalid-argument' });
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -566,11 +566,14 @@ describe('garde statique', () => {
     const { readFileSync } = await import('fs');
     const { join } = await import('path');
     const source = readFileSync(join(process.cwd(), 'lib/actions/contentModeration.ts'), 'utf8');
-    const reads = new Set(['admin_moderation_queue', 'admin_moderation_target', 'admin_moderation_reporter_identity']);
+    const reads = new Set([
+      'admin_moderation_queue', 'admin_moderation_target', 'admin_moderation_reporter_identity',
+      'admin_moderation_appeals', 'admin_moderation_appeal',
+    ]);
     // Lecture par l'Edge Function (session de l'admin seulement, journalisée par la base).
     const edgeReads = new Set(['viewModerationFile']);
     const bodies = source.split('\nexport async function ').slice(1);
-    expect(bodies.length).toBe(9);
+    expect(bodies.length).toBe(12);
     const unguarded: string[] = [];
     let writes = 0;
     for (const body of bodies) {
@@ -583,6 +586,181 @@ describe('garde statique', () => {
       }
     }
     expect(unguarded).toEqual([]);
-    expect(writes).toBe(4);
+    expect(writes).toBe(5);
+  });
+});
+
+// ─── Contestations (lot 3) ──────────────────────────────────────────────────
+
+import {
+  decideModerationAppeal,
+  getModerationAppeal,
+  listModerationAppeals,
+} from '@/lib/actions/contentModeration';
+import type { DecideAppealInput } from '@/lib/types/contentModeration';
+
+describe('contestations', () => {
+  const APPEAL_ID = '55555555-2222-4333-8444-555555555555';
+  const NOT_FOUND = 'Contestation introuvable : rechargez la liste.';
+
+  it.each([
+    ['liste', () => listModerationAppeals({ status: 'open', page: 1 })],
+    ['fiche', () => getModerationAppeal(APPEAL_ID)],
+  ])('%s : session périmée, refus typé, rien n est appelé', async (_name, run) => {
+    (requireAdmin as jest.Mock).mockRejectedValueOnce(new Error('Unauthorized'));
+    await expect(run()).resolves.toMatchObject({ ok: false, code: 'unauthenticated' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('liste : RPC clé service, champs du contrat seulement, sans journal', async () => {
+    rpc.mockResolvedValueOnce({ data: { total: 1, items: [{ appeal_id: APPEAL_ID, decision_id: TID, target_kind: 'review',
+      target_id: TID, target_key: '', restaurant_id: RID, restaurant_name: 'Chez Paul', role: 'author', channel: 'app',
+      status: 'open', created_at: T0, decided_at: null, decision_outcome: 'hidden', decision_sanction: 'user_suspended',
+      final_outcome: null, explanation: 'ne doit pas passer', email: 'x@y.fr' }] }, error: null });
+    const r = await listModerationAppeals({ status: 'open', page: 2 });
+    expect(rpc).toHaveBeenCalledWith('admin_moderation_appeals', { p_status: 'open', p_limit: 25, p_offset: 25, ...ADMIN });
+    expect(r).toEqual({ ok: true, data: { total: 1, items: [{
+      appealId: APPEAL_ID, decisionId: TID, target: { kind: 'review', id: TID, key: '' }, restaurantId: RID,
+      restaurantName: 'Chez Paul', role: 'author', channel: 'app', status: 'open', createdAt: T0, decidedAt: null,
+      decisionOutcome: 'hidden', decisionSanction: 'user_suspended', finalOutcome: null,
+    }] } });
+    expect(JSON.stringify(r)).not.toContain('ne doit pas passer');
+    expect(JSON.stringify(r)).not.toContain('x@y.fr');
+  });
+
+  it('liste : contestations traitées, issue « rétabli »', async () => {
+    rpc.mockResolvedValueOnce({ data: { total: 1, items: [{ appeal_id: APPEAL_ID, decision_id: TID, target_kind: 'review',
+      target_id: TID, target_key: null, restaurant_id: null, restaurant_name: null, role: 'reporter', channel: 'email',
+      status: 'decided', created_at: T0, decided_at: T0, decision_outcome: 'rejected', decision_sanction: 'none',
+      final_outcome: 'restored' }] }, error: null });
+    const r = await listModerationAppeals({ status: 'decided', page: 1 });
+    expect(rpc).toHaveBeenCalledWith('admin_moderation_appeals', { p_status: 'decided', p_limit: 25, p_offset: 0, ...ADMIN });
+    expect(r.ok && r.data.items[0]).toEqual(expect.objectContaining({
+      role: 'reporter', channel: 'email', status: 'decided', finalOutcome: 'restored', target: { kind: 'review', id: TID, key: '' },
+    }));
+  });
+
+  it('liste : statut inconnu refusé sans appel', async () => {
+    const r = await listModerationAppeals({ status: 'all' as never, page: 1 });
+    expect(r).toEqual({ ok: false, code: 'invalid-argument', error: 'Onglet inconnu.' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('fiche : journalisée par la RPC, jamais logAdminAction ; champs du contrat', async () => {
+    rpc.mockResolvedValueOnce({ data: {
+      appeal: { id: APPEAL_ID, role: 'author', channel: 'email', status: 'open', explanation: 'Mon avis est exact.',
+        created_at: T0, decided_at: null, final_decision_id: null, final_outcome: null, final_statement: null,
+        final_sanction_lifted: false, email: 'x@y.fr', user_id: RID },
+      decision: { id: TID, outcome: 'hidden', ground: 'terms', ground_detail: 'CGU 10.3', statement: 'Propos injurieux.',
+        sanction: 'user_suspended', sanction_active: true, target_gone: false, report_count: 2, appeal_of: null,
+        provisional_hidden_at: null, decided_by_email: 'admin@theresto.fr', created_at: T0 },
+      target: { kind: 'review', id: TID, key: '' }, restaurant: { id: RID, name: 'Chez Paul' },
+      masking: { moderated_content_id: MC_ID, active: true, lifted_reason: null, hidden_at: T0, held_value: 'secret' },
+      other_open_appeals: 1, same_admin: true,
+    }, error: null });
+    const r = await getModerationAppeal(APPEAL_ID);
+    expect(rpc).toHaveBeenCalledWith('admin_moderation_appeal', { p_appeal_id: APPEAL_ID, ...ADMIN });
+    expect(r).toEqual({ ok: true, data: {
+      appeal: { id: APPEAL_ID, role: 'author', channel: 'email', status: 'open', explanation: 'Mon avis est exact.',
+        createdAt: T0, decidedAt: null, finalDecisionId: null, finalOutcome: null, finalStatement: null,
+        finalSanctionLifted: false },
+      decision: { id: TID, outcome: 'hidden', ground: 'terms', groundDetail: 'CGU 10.3', statement: 'Propos injurieux.',
+        sanction: 'user_suspended', sanctionActive: true, targetGone: false, reportCount: 2, appealOf: null,
+        provisionalHiddenAt: null, decidedByEmail: 'admin@theresto.fr', createdAt: T0 },
+      target: { kind: 'review', id: TID, key: '' },
+      restaurant: { id: RID, name: 'Chez Paul' },
+      masking: { moderatedContentId: MC_ID, active: true, liftedReason: null, hiddenAt: T0 },
+      otherOpenAppeals: 1,
+      sameAdmin: true,
+    } });
+    expect(JSON.stringify(r)).not.toContain('x@y.fr');
+    expect(JSON.stringify(r)).not.toContain('secret');
+  });
+
+  it('fiche : identifiant invalide → introuvable sans appel ; P0Y04 → introuvable', async () => {
+    await expect(getModerationAppeal('x')).resolves.toEqual({ ok: false, code: 'not-found', error: NOT_FOUND });
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT404', hint: 'P0Y04', message: 'Contestation introuvable.' } });
+    await expect(getModerationAppeal(APPEAL_ID)).resolves.toEqual({ ok: false, code: 'not-found', error: NOT_FOUND });
+  });
+
+  const appealDecision = (over: Partial<DecideAppealInput> = {}): DecideAppealInput => ({
+    appealId: APPEAL_ID, role: 'author', outcome: 'overturned', ground: null, groundDetail: '',
+    statement: '  Avis conforme après réexamen.  ', liftSanction: false, sameAdminConfirmed: false, ...over,
+  });
+
+  it('décision : Edge Function, motivation nettoyée, résultat lu', async () => {
+    invokeEdgeFunction.mockResolvedValueOnce({ ok: true, data: { decisionId: 'n1', appealOf: APPEAL_ID, appealIds: [APPEAL_ID],
+      role: 'author', outcome: 'overturned', decisionOutcome: 'restored', sanctionLifted: true, sameAdmin: false,
+      targetGone: false, moderatedContentId: MC_ID, filesHeld: 0, filesRestored: 1, filesFailed: 0, filesDeferred: 0,
+      appellantsNotified: 1, authorNotified: false, reportersNotified: 2 } });
+    const r = await decideModerationAppeal(appealDecision());
+    expect(invokeEdgeFunction).toHaveBeenCalledWith('content-moderation', { action: 'decideAppeal', appealId: APPEAL_ID,
+      outcome: 'overturned', ground: null, groundDetail: null, statement: 'Avis conforme après réexamen.',
+      liftSanction: false, sameAdminConfirmed: false });
+    expect(r).toEqual({ ok: true, data: { decisionId: 'n1', decisionOutcome: 'restored', role: 'author', sanctionLifted: true,
+      sameAdmin: false, targetGone: false, moderatedContentId: MC_ID, filesHeld: 0, filesRestored: 1, filesFailed: 0,
+      filesDeferred: 0, appellantsNotified: 1, authorNotified: false, reportersNotified: 2 } });
+  });
+
+  it('décision : signaleur masqué avec fondement ; levée de sanction réservée à « auteur + maintenue »', async () => {
+    invokeEdgeFunction.mockResolvedValue({ ok: true, data: { decisionId: 'n2', decisionOutcome: 'hidden' } });
+    await decideModerationAppeal(appealDecision({ role: 'reporter', outcome: 'overturned', ground: 'terms',
+      groundDetail: ' CGU 10.3 ', liftSanction: true, sameAdminConfirmed: true }));
+    expect(invokeEdgeFunction).toHaveBeenLastCalledWith('content-moderation', expect.objectContaining({
+      outcome: 'overturned', ground: 'terms', groundDetail: 'CGU 10.3', liftSanction: false, sameAdminConfirmed: true }));
+    await decideModerationAppeal(appealDecision({ outcome: 'upheld', liftSanction: true }));
+    expect(invokeEdgeFunction).toHaveBeenLastCalledWith('content-moderation', expect.objectContaining({
+      outcome: 'upheld', ground: null, groundDetail: null, liftSanction: true }));
+  });
+
+  it('décision : saisie invalide refusée sans appel', async () => {
+    await expect(decideModerationAppeal(appealDecision({ role: 'reporter', outcome: 'overturned' })))
+      .resolves.toEqual({ ok: false, code: 'invalid-argument', error: 'Choisissez le fondement de la décision.' });
+    await expect(decideModerationAppeal(appealDecision({ outcome: 'autre' as never })))
+      .resolves.toEqual({ ok: false, code: 'invalid-argument', error: 'Issue inconnue : maintenue ou annulée.' });
+    await expect(decideModerationAppeal(appealDecision({ appealId: 'x' })))
+      .resolves.toEqual({ ok: false, code: 'not-found', error: NOT_FOUND });
+    expect(invokeEdgeFunction).not.toHaveBeenCalled();
+  });
+
+  it('décision : TOTP de plus de 5 minutes refusé', async () => {
+    getSession.mockResolvedValue(staleSession());
+    const r = await decideModerationAppeal(appealDecision());
+    expect(r).toEqual(expect.objectContaining({ ok: false, error: RECENT_MFA_REQUIRED_MESSAGE }));
+    expect(invokeEdgeFunction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['conflict', 'Cette contestation a déjà été traitée : rechargez la liste.'],
+    ['failed-precondition', 'Vous avez pris la décision contestée : cochez la confirmation pour la réexaminer vous-même.'],
+    ['not-found', NOT_FOUND],
+    ['permission-denied', RECENT_MFA_REQUIRED_MESSAGE],
+    ['audit-log-failed', ADMIN_LOG_FAILED_MESSAGE],
+  ])('décision : refus %s traduit', async (code, message) => {
+    invokeEdgeFunction.mockResolvedValueOnce({ ok: false, code, error: 'message brut' });
+    const r = await decideModerationAppeal(appealDecision());
+    expect(r).toEqual({ ok: false, code, error: message });
+  });
+
+  it('décision : message de saisie connu repris, autre texte remplacé, panne générique', async () => {
+    invokeEdgeFunction.mockResolvedValueOnce({ ok: false, code: 'invalid-argument',
+      error: "Aucune sanction à lever sur la contestation d'un signaleur." });
+    await expect(decideModerationAppeal(appealDecision())).resolves.toEqual({ ok: false, code: 'invalid-argument',
+      error: "Aucune sanction à lever sur la contestation d'un signaleur." });
+    invokeEdgeFunction.mockResolvedValueOnce({ ok: false, code: 'invalid-argument', error: 'violates check constraint' });
+    await expect(decideModerationAppeal(appealDecision())).resolves.toEqual({ ok: false, code: 'invalid-argument',
+      error: 'Saisie refusée : vérifiez la décision puis réessayez.' });
+    invokeEdgeFunction.mockResolvedValueOnce({ ok: false, code: 'internal', error: 'boom' });
+    await expect(decideModerationAppeal(appealDecision())).resolves.toEqual({ ok: false, code: 'internal',
+      error: "La décision n'a pas pu être enregistrée. Réessayez." });
+  });
+
+  it('historique : résultat « rétabli » accepté', async () => {
+    rpc.mockResolvedValueOnce({ data: { total: 1, items: [{ decision_id: TID, target_kind: 'review', target_id: TID,
+      target_key: '', outcome: 'restored', sanction: 'none', created_at: T0 }] }, error: null });
+    const r = await listModerationQueue({ tab: 'history', page: 1, outcome: 'restored' });
+    expect(rpc).toHaveBeenCalledWith('admin_moderation_queue', expect.objectContaining({ p_outcome: 'restored' }));
+    expect(r.ok && r.data.tab === 'history' && r.data.items[0].outcome).toBe('restored');
   });
 });

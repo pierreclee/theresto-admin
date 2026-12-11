@@ -27,13 +27,19 @@ import {
   MODERATION_PAGE_SIZE,
   SANCTIONS,
   TARGET_KEY_MAX_LENGTH,
+  appealDecisionError,
   groundDetailError,
   isTargetKind,
   statementError,
 } from '@/lib/utils/contentModeration';
 import type {
   AckModeratedChangeResult,
+  AppealDetail,
+  AppealListItem,
+  AppealStatus,
   ConversationMessage,
+  DecideAppealInput,
+  DecideAppealResult,
   DecideModerationInput,
   DecideResult,
   HeldFile,
@@ -42,6 +48,7 @@ import type {
   ModerationQueueInput,
   ModerationQueuePage,
   ModerationFileUrl,
+  ModerationOutcome,
   ModerationTargetRef,
   Page,
   PendingFile,
@@ -336,7 +343,8 @@ function pickTargetDetail(raw: unknown, ref: ModerationTargetRef): TargetDetail 
 
 /**
  * Onglets « À traiter » (`open` : urgents d'abord, puis le plus ancien) et « Historique »
- * (`history` : décisions, plus récentes d'abord, filtrées par `outcome` : `hidden` ou `rejected`),
+ * (`history` : décisions, plus récentes d'abord, filtrées par `outcome` : `hidden`, `rejected` ou
+ * `restored` : rétabli après contestation),
  * MODERATION_PAGE_SIZE par page (à partir de 1).
  * Sans donnée personnelle (ni texte ni identité) : la RPC n'écrit pas de journal.
  */
@@ -350,7 +358,9 @@ export async function listModerationQueue(input: ModerationQueueInput): Promise<
   const restaurantId = input.restaurantId ?? null;
   if (restaurantId !== null && (typeof restaurantId !== 'string' || !UUID.test(restaurantId))) return notFound();
   const outcome = input.outcome ?? null;
-  if (outcome !== null && outcome !== 'hidden' && outcome !== 'rejected') return invalid('Résultat inconnu.');
+  if (outcome !== null && outcome !== 'hidden' && outcome !== 'rejected' && outcome !== 'restored') {
+    return invalid('Résultat inconnu.');
+  }
   const page = Number.isInteger(input.page) && input.page >= 1 ? input.page : 1;
 
   const db = await getAdminClient();
@@ -661,6 +671,237 @@ export async function retryHeldFiles(): Promise<ActionResult<RetryHeldFilesResul
       filesDeferred: int(d.filesDeferred),
       noticesSent: int(d.noticesSent),
       appealNoticesSent: int(d.appealNoticesSent),
+    },
+  };
+}
+
+// ─── Contestations (lot 3, art. 20 DSA) ──────────────────────────────────────────
+// Contrat : docs/features/content-moderation.md (§24 à §30) du dépôt theresto_app ; migration
+// 20261225100000_moderation_appeals.sql. Liste sans journal (ni explication ni identité) ; fiche
+// journalisée par sa RPC (view_moderation_appeal) ; décision par l'Edge Function (decideAppeal,
+// journal decide_moderation_appeal écrit par admin_decide_appeal). Jamais l'adresse ni le compte
+// du contestataire.
+
+const APPEAL_NOT_FOUND_MESSAGE = 'Contestation introuvable : rechargez la liste.';
+const APPEAL_DECIDED_MESSAGE = 'Cette contestation a déjà été traitée : rechargez la liste.';
+const SAME_ADMIN_MESSAGE =
+  'Vous avez pris la décision contestée : cochez la confirmation pour la réexaminer vous-même.';
+const APPEAL_DECISION_FAILED_MESSAGE = "La décision n'a pas pu être enregistrée. Réessayez.";
+
+/**
+ * Refus de saisie rédigés par TheResto (parseAppealDecision de l'Edge Function, admin_decide_appeal) :
+ * seuls ceux-là sont repris tels quels.
+ */
+const KNOWN_APPEAL_INVALID_MESSAGES = new Set([
+  "Une décision annulée n'a pas de fondement.",
+  "Un rejet n'a ni fondement ni sanction.",
+  "Aucune sanction à lever sur la contestation d'un signaleur.",
+  'Choisissez le fondement de la décision.',
+  'Précisez le fondement : catégorie de contenu illicite ou article des conditions.',
+  'Précision du fondement : 200 caractères au plus.',
+  'Motivation : entre 10 et 4 000 caractères.',
+  'Issue inconnue : maintenue ou annulée.',
+  'Fondement inconnu.',
+  'Contestation invalide.',
+]);
+
+/** Refus de decideAppeal traduit par son code (409 déjà traitée, 412 même admin, 404). */
+function appealFailure(result: { code?: string; error: string }): Failure {
+  switch (result.code) {
+    case 'not-found':
+      return { ok: false, code: 'not-found', error: APPEAL_NOT_FOUND_MESSAGE };
+    case 'conflict':
+      return { ok: false, code: 'conflict', error: APPEAL_DECIDED_MESSAGE };
+    case 'failed-precondition':
+      return { ok: false, code: 'failed-precondition', error: SAME_ADMIN_MESSAGE };
+    case 'invalid-argument':
+      return {
+        ok: false,
+        code: 'invalid-argument',
+        error: KNOWN_APPEAL_INVALID_MESSAGES.has(result.error) ? result.error : INVALID_MESSAGE,
+      };
+    default:
+      return functionFailure(result, APPEAL_DECISION_FAILED_MESSAGE);
+  }
+}
+
+const outcomeOf = (v: unknown): ModerationOutcome =>
+  v === 'hidden' || v === 'rejected' || v === 'restored' ? v : 'rejected';
+const appealRoleOf = (v: unknown) => (v === 'reporter' ? 'reporter' as const : 'author' as const);
+const appealChannelOf = (v: unknown) => (v === 'email' ? 'email' as const : 'app' as const);
+const appealStatusOf = (v: unknown) => (v === 'decided' ? 'decided' as const : 'open' as const);
+
+function pickAppealItem(raw: unknown): AppealListItem {
+  const r = object(raw) ?? {};
+  return {
+    appealId: String(r.appeal_id ?? ''),
+    decisionId: String(r.decision_id ?? ''),
+    target: pickTargetRef(r),
+    restaurantId: str(r.restaurant_id),
+    restaurantName: str(r.restaurant_name),
+    role: appealRoleOf(r.role),
+    channel: appealChannelOf(r.channel),
+    status: appealStatusOf(r.status),
+    createdAt: String(r.created_at ?? ''),
+    decidedAt: str(r.decided_at),
+    decisionOutcome: outcomeOf(r.decision_outcome),
+    decisionSanction: str(r.decision_sanction) ?? 'none',
+    finalOutcome: r.final_outcome ? outcomeOf(r.final_outcome) : null,
+  };
+}
+
+function pickAppealDetail(raw: unknown): AppealDetail {
+  const j = object(raw) ?? {};
+  const a = object(j.appeal) ?? {};
+  const d = object(j.decision) ?? {};
+  const t = object(j.target) ?? {};
+  const rs = object(j.restaurant);
+  const m = object(j.masking);
+  return {
+    appeal: {
+      id: String(a.id ?? ''),
+      role: appealRoleOf(a.role),
+      channel: appealChannelOf(a.channel),
+      status: appealStatusOf(a.status),
+      explanation: str(a.explanation) ?? '',
+      createdAt: String(a.created_at ?? ''),
+      decidedAt: str(a.decided_at),
+      finalDecisionId: str(a.final_decision_id),
+      finalOutcome: a.final_outcome ? outcomeOf(a.final_outcome) : null,
+      finalStatement: str(a.final_statement),
+      finalSanctionLifted: a.final_sanction_lifted === true,
+    },
+    decision: {
+      id: String(d.id ?? ''),
+      outcome: outcomeOf(d.outcome),
+      ground: d.ground === 'illegal' || d.ground === 'terms' ? d.ground : null,
+      groundDetail: str(d.ground_detail),
+      statement: str(d.statement) ?? '',
+      sanction: str(d.sanction) ?? 'none',
+      sanctionActive: d.sanction_active === true,
+      targetGone: d.target_gone === true,
+      reportCount: int(d.report_count),
+      appealOf: str(d.appeal_of),
+      provisionalHiddenAt: str(d.provisional_hidden_at),
+      decidedByEmail: str(d.decided_by_email),
+      createdAt: String(d.created_at ?? ''),
+    },
+    target: pickTargetRef(t, ''),
+    restaurant: rs ? { id: String(rs.id ?? ''), name: str(rs.name) } : null,
+    // held_value (texte retiré) jamais repris.
+    masking: m
+      ? {
+          moderatedContentId: String(m.moderated_content_id ?? ''),
+          active: m.active === true,
+          liftedReason: str(m.lifted_reason),
+          hiddenAt: String(m.hidden_at ?? ''),
+        }
+      : null,
+    otherOpenAppeals: int(j.other_open_appeals),
+    sameAdmin: j.same_admin === true,
+  };
+}
+
+/**
+ * Onglet « Contestations » : ouvertes (plus anciennes d'abord) ou traitées (plus récentes
+ * d'abord), MODERATION_PAGE_SIZE par page. Sans journal (ni explication ni identité).
+ */
+export async function listModerationAppeals(
+  input: { status: AppealStatus; page: number },
+): Promise<ActionResult<Page<AppealListItem>>> {
+  const admin = await authorize();
+  if (isFailure(admin)) return admin;
+  if (input?.status !== 'open' && input?.status !== 'decided') return invalid('Onglet inconnu.');
+  const page = Number.isInteger(input.page) && input.page >= 1 ? input.page : 1;
+  const db = await getAdminClient();
+  const { data, error } = await db.rpc('admin_moderation_appeals', {
+    p_status: input.status,
+    p_limit: MODERATION_PAGE_SIZE,
+    p_offset: (page - 1) * MODERATION_PAGE_SIZE,
+    p_admin_id: admin.id,
+    p_admin_email: admin.email ?? null,
+  });
+  if (error) return dbFailure(error, 'Impossible de charger les contestations.');
+  const json = object(data) ?? {};
+  return { ok: true, data: { total: int(json.total), items: list(json.items).map(pickAppealItem) } };
+}
+
+/** Fiche d'une contestation (explication, décision contestée, masquage). Journalisée par la RPC. */
+export async function getModerationAppeal(appealId: string): Promise<ActionResult<AppealDetail>> {
+  const admin = await authorize();
+  if (isFailure(admin)) return admin;
+  if (typeof appealId !== 'string' || !UUID.test(appealId)) {
+    return { ok: false, code: 'not-found', error: APPEAL_NOT_FOUND_MESSAGE };
+  }
+  const db = await getAdminClient();
+  const { data, error } = await db.rpc('admin_moderation_appeal', {
+    p_appeal_id: appealId,
+    p_admin_id: admin.id,
+    p_admin_email: admin.email ?? null,
+  });
+  if (error) {
+    if (error.hint === 'P0Y04' || error.code === 'PT404') {
+      return { ok: false, code: 'not-found', error: APPEAL_NOT_FOUND_MESSAGE };
+    }
+    return dbFailure(error, "Impossible d'ouvrir la contestation.");
+  }
+  return { ok: true, data: pickAppealDetail(data) };
+}
+
+/**
+ * Décision sur une contestation : maintenue ou annulée, levée de sanction (auteur + maintenue,
+ * sanction en vigueur), confirmation « même admin ». Saisie revérifiée ici (mêmes règles que
+ * admin_decide_appeal). TOTP de moins de 5 minutes. Journalisée par la RPC admin_decide_appeal.
+ */
+export async function decideModerationAppeal(input: DecideAppealInput): Promise<ActionResult<DecideAppealResult>> {
+  const session = await authorize();
+  if (isFailure(session)) return session;
+  const refusal = await recentTotpRefusal();
+  if (refusal) return refusal;
+  if (typeof input?.appealId !== 'string' || !UUID.test(input.appealId)) {
+    return { ok: false, code: 'not-found', error: APPEAL_NOT_FOUND_MESSAGE };
+  }
+  if (input.role !== 'author' && input.role !== 'reporter') return invalid('Saisie refusée : rouvrez la contestation.');
+  if (input.outcome !== 'upheld' && input.outcome !== 'overturned') return invalid('Issue inconnue : maintenue ou annulée.');
+  if (input.ground !== null && input.ground !== undefined && input.ground !== 'illegal' && input.ground !== 'terms') {
+    return invalid('Fondement inconnu.');
+  }
+  const ground = input.ground ?? null;
+  const statement = typeof input.statement === 'string' ? input.statement.trim() : '';
+  const groundDetail = typeof input.groundDetail === 'string' ? input.groundDetail.trim() : '';
+  const inputError = appealDecisionError(input.role, input.outcome, { statement, ground, groundDetail });
+  if (inputError) return invalid(inputError);
+
+  const result = await invokeEdgeFunction<Record<string, unknown>>(FUNCTION_NAME, {
+    action: 'decideAppeal',
+    appealId: input.appealId,
+    outcome: input.outcome,
+    ground,
+    groundDetail: groundDetail || null,
+    statement,
+    // Levée d'une sanction seulement sur une décision maintenue pour l'auteur (annulée : levée d'office).
+    liftSanction: input.role === 'author' && input.outcome === 'upheld' && input.liftSanction === true,
+    sameAdminConfirmed: input.sameAdminConfirmed === true,
+  });
+  if (!result.ok) return appealFailure(result);
+  const d = object(result.data) ?? {};
+  return {
+    ok: true,
+    data: {
+      decisionId: String(d.decisionId ?? ''),
+      decisionOutcome: outcomeOf(d.decisionOutcome),
+      role: appealRoleOf(d.role ?? input.role),
+      sanctionLifted: d.sanctionLifted === true,
+      sameAdmin: d.sameAdmin === true,
+      targetGone: d.targetGone === true,
+      moderatedContentId: str(d.moderatedContentId),
+      filesHeld: int(d.filesHeld),
+      filesRestored: int(d.filesRestored),
+      filesFailed: int(d.filesFailed),
+      filesDeferred: int(d.filesDeferred),
+      appellantsNotified: int(d.appellantsNotified),
+      authorNotified: d.authorNotified === true,
+      reportersNotified: int(d.reportersNotified),
     },
   };
 }
