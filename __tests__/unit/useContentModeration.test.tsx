@@ -46,7 +46,8 @@ jest.mock('@/lib/actions/contentModeration', () => ({
   viewModerationFile: jest.fn(),
 }));
 jest.mock('@/lib/auth/verifyTotp', () => ({ verifyTotpCode: jest.fn() }));
-jest.mock('@/components/shared/Toaster', () => ({ useToast: () => jest.fn() }));
+const toastMock = jest.fn();
+jest.mock('@/components/shared/Toaster', () => ({ useToast: () => toastMock }));
 
 const getTarget = getModerationTarget as jest.Mock;
 const listQueue = listModerationQueue as jest.Mock;
@@ -271,6 +272,8 @@ describe('contestations', () => {
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['notifications'] }));
     await waitFor(() => expect(listAppeals).toHaveBeenCalledTimes(2));
     expect(getAppeal).toHaveBeenCalledTimes(1);
+    // Retour visible après la fermeture de la fiche (comme les autres décisions de la page).
+    expect(toastMock).toHaveBeenCalledWith('Contenu rétabli. Contestataire prévenu.');
   });
 
   it('refus (déjà traitée) : erreur lisible avec son code, fiche jamais relue', async () => {
