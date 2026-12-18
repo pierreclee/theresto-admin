@@ -90,6 +90,29 @@ const EXEMPT: Record<string, string> = {
   searchTwentyCompaniesAction:
     'journalisée par l Edge Function admin-onboarding (search_twenty_companies, nombre de résultats seulement), '
     + 'recherche refusée (503) si le journal échoue',
+  // listings.ts : les RPC admin_* des fiches non partenaires reçoivent p_admin_id / p_admin_email
+  // et écrivent platform_logs dans la même transaction (contrat docs/features/restaurant-listings.md
+  // § 3, dépôt theresto_app)
+  saveListingAction: 'journalisée par la RPC admin_upsert_listing (upsert_listing), même transaction',
+  delistListingAction: 'journalisée par la RPC admin_delist_listing (delist_listing), même transaction',
+  mergeListingAction: 'journalisée par la RPC admin_merge_listing (merge_listing), même transaction',
+  releaseClaimedListingAction:
+    'journalisée par la RPC admin_release_claimed_listing (release_claimed_listing), même transaction',
+  saveListingMenuAction: 'journalisée par la RPC admin_import_listing_menu (import_listing_menu), même transaction',
+  deleteListingMenuAction: 'journalisée par la RPC admin_delete_listing_menu (delete_listing_menu), même transaction',
+  listingAudienceAction: 'journalisée par la RPC admin_listing_audience (view_listing_audience), même transaction',
+  listingAudienceRankingAction:
+    'journalisée par la RPC admin_listing_audience_ranking (view_listing_audience_ranking), même transaction',
+  listListingRemovalsAction:
+    'journalisée par la RPC admin_listing_removal_requests (list_listing_removals), même transaction',
+  decideListingRemovalAction:
+    'journalisée par la RPC admin_decide_listing_removal (decide_listing_removal), même transaction',
+  createAudienceLinkAction:
+    'journalisée par l Edge Function listing-audience (create_listing_audience_link), écrit avant de signer : '
+    + 'refusée (503) si le journal échoue',
+  listStaleListingRatingsAction:
+    'RPC listing_ratings_stale : noms de fiches et notes publiques relevées (Google, Tripadvisor, TheFork), '
+    + 'ni coordonnées ni donnée personnelle',
   // notifications.ts : contrat docs/features/admin-notifications.md §5 (dépôt theresto_app)
   getNotificationFeedAction:
     'cloche « à traiter » relue toutes les 60 s, aucune donnée personnelle ; l écran de destination journalise ses lectures',
