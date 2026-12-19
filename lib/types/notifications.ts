@@ -20,7 +20,7 @@ export type NotificationKind =
   | 'restaurant_alert'
   | 'erasure_blocked'
   | 'new_accounts'
-  // Fiches non partenaires (migration 20261231130000_listing_removal_and_retention.sql).
+  // Fiches non partenaires (migration 20270101130000_listing_removal_and_retention.sql).
   | 'listing_removal'
   | 'listing_ratings_stale';
 

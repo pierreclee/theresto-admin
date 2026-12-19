@@ -1,5 +1,5 @@
 // Fiches de restaurants non partenaires (contrat : docs/features/restaurant-listings.md,
-// dépôt theresto_app ; migrations 20261231100000_* à 20261231140000_*).
+// dépôt theresto_app ; migrations 20270101100000_* à 20270101140000_*).
 
 /**
  * listed : fiche publiée ; delisted : retirée (nom, adresse, GPS et ref gardés 3 ans) ;
