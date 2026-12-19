@@ -63,6 +63,10 @@ export function ListingFileField({
         setError(r.error);
         return;
       }
+      if (kind === 'photo' && !r.data.publicUrl) {
+        setError('Adresse de la photo introuvable : déposez-la de nouveau.');
+        return;
+      }
       onChange(kind === 'photo' ? r.data.publicUrl : r.data.path);
     } catch {
       setError('Envoi du fichier impossible. Réessayez.');

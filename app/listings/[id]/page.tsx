@@ -24,12 +24,15 @@ import type { ListingInput } from '@/lib/types/listings';
 
 export default function ListingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { data, isPending, error, dataUpdatedAt } = useListing(id);
+  const { data, isPending, error } = useListing(id);
   const save = useSaveListing();
   const delist = useDelistListing();
   const release = useReleaseClaimedListing();
   const toast = useToast();
   const [confirm, setConfirm] = useState<'delist' | 'release' | null>(null);
+  // Le formulaire n'est remonté (valeurs relues du serveur) qu'après une sauvegarde faite ici :
+  // jamais sur une autre relecture, qui effacerait une saisie en cours.
+  const [formVersion, setFormVersion] = useState(0);
 
   const back = (
     <Link href="/listings" className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-gray-700">
@@ -58,7 +61,9 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
 
   const onSubmit = async (input: ListingInput) => {
     try {
+      // La mutation attend la relecture de la fiche avant de rendre la main (invalidateQueries).
       await save.mutateAsync(input);
+      setFormVersion((v) => v + 1);
       toast('Fiche enregistrée');
     } catch (e) {
       throw new Error(actionErrorMessage(e, 'Enregistrement impossible. Réessayez.'));
@@ -135,7 +140,7 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
       )}
 
       <ListingForm
-        key={dataUpdatedAt}
+        key={formVersion}
         initial={listing}
         restaurantId={listing.id}
         readOnly={!editable}

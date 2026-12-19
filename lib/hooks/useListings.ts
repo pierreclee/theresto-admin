@@ -75,6 +75,8 @@ export function isMfaRequiredError(error: unknown): boolean {
 const readOptions = {
   retry: (count: number, e: Error) => shouldRetryQuery(count, e),
   refetchOnWindowFocus: false,
+  // Chaque lecture écrit une ligne de journal : pas de relecture au retour du réseau non plus.
+  refetchOnReconnect: false,
   staleTime: 30 * 1000,
 } as const;
 

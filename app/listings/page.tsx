@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Plus, Search, Upload } from 'lucide-react';
@@ -11,7 +11,7 @@ import { useAudienceRanking, useListings, useStaleListingRatings, type ListingsF
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { formatPhone, LISTING_STATUS_LABELS, menuKindLabel, shortDate } from '@/lib/listings/listingDisplay';
 import { isRatingDateOld, oldestRatingDate } from '@/lib/listings/listingFormValues';
-import type { AudienceDays, AudienceRankingRow, Listing } from '@/lib/types/listings';
+import type { AudienceDays, AudienceRankingRow, Listing, StaleListingRatings } from '@/lib/types/listings';
 
 const nf = new Intl.NumberFormat('fr-FR');
 const STATUS_TABS: { value: Exclude<ListingsFilter, 'all'>; label: string }[] = [
@@ -174,13 +174,8 @@ function ListingsTable({ status, onOpen }: { status: Exclude<ListingsFilter, 'al
 }
 
 function StaleRatingsList({ onOpen }: { onOpen: (id: string) => void }) {
-  const stale = useStaleListingRatings();
-  const listed = useListings('listed', '');
-  const rows = useMemo(() => {
-    const ids = new Set((stale.data ?? []).map((s) => s.restaurant_id));
-    return (listed.data ?? []).filter((l) => ids.has(l.id));
-  }, [stale.data, listed.data]);
-  const error = stale.error ?? listed.error;
+  // Lignes de listing_ratings_stale telles quelles (toutes les fiches concernées, sans la limite de la liste).
+  const { data, isPending, error } = useStaleListingRatings();
 
   return (
     <div className="space-y-3">
@@ -192,13 +187,21 @@ function StaleRatingsList({ onOpen }: { onOpen: (id: string) => void }) {
         <ErrorBox message={actionErrorMessage(error, 'Impossible de charger les fiches.')} />
       ) : (
         <div className="bg-white rounded-xl border border-gray-100">
-          <Table<Listing>
-            columns={listingColumns(false)}
-            data={rows}
-            keyField="id"
-            loading={stale.isPending || listed.isPending}
-            onRowClick={(row) => onOpen(row.id)}
-            minWidthClassName="min-w-[760px] lg:min-w-0"
+          <Table<StaleListingRatings>
+            columns={[
+              { key: 'name', label: 'Nom', render: (v) => <span className="font-medium text-gray-900">{String(v)}</span> },
+              {
+                key: 'oldest_captured_at',
+                label: 'Relevé le plus ancien',
+                render: (v) => <span className="text-orange-600 font-medium">{shortDate(v as string | null)}</span>,
+              },
+              { key: 'ratings', label: 'Notes', render: (v) => nf.format(Array.isArray(v) ? v.length : 0) },
+            ]}
+            data={data ?? []}
+            keyField="restaurant_id"
+            loading={isPending}
+            onRowClick={(row) => onOpen(row.restaurant_id)}
+            minWidthClassName="min-w-[480px] lg:min-w-0"
           />
         </div>
       )}

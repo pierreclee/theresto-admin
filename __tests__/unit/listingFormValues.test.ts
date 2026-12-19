@@ -24,9 +24,18 @@ describe('valeurs du formulaire d’une fiche', () => {
     expect(input.ratings?.[0].count).toBeNaN();
   });
 
-  it('horaires : rien à la création, null en modification seulement si la fiche en avait', () => {
-    expect(formValuesToInput(emptyListingFormValues(), { id: 'x', hadOpeningHours: false })).not.toHaveProperty('openingHours');
-    expect(formValuesToInput(emptyListingFormValues(), { id: 'x', hadOpeningHours: true }).openingHours).toBeNull();
+  it('horaires modifiés et vidés : rien à la création, null en modification seulement si la fiche en avait', () => {
+    const cleared = { ...emptyListingFormValues(), openingHoursTouched: true };
+    const had = { monday: { isOpen: false, intervals: [] } };
+    expect(formValuesToInput(cleared)).not.toHaveProperty('openingHours');
+    expect(formValuesToInput(cleared, { id: 'x', initialOpeningHours: null })).not.toHaveProperty('openingHours');
+    expect(formValuesToInput(cleared, { id: 'x', initialOpeningHours: had }).openingHours).toBeNull();
+  });
+
+  it('horaires non modifiés : valeur lue renvoyée telle quelle (jours absents non complétés)', () => {
+    const partial = { friday: { isOpen: true, intervals: [{ start: '19:00', end: '23:00' }] } };
+    const v = { ...emptyListingFormValues(), openingHours: { monday: { isOpen: false, intervals: [] }, ...partial } };
+    expect(formValuesToInput(v, { id: 'x', initialOpeningHours: partial }).openingHours).toBe(partial);
   });
 
   it('relevé le plus ancien et seuil de 6 mois (jour ramené au dernier du mois)', () => {

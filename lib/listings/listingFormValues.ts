@@ -30,6 +30,13 @@ export interface ListingFormValues {
   photoUrls: string[];
   /** null : horaires non renseignés. */
   openingHours: OpeningHours | null;
+  /**
+   * Horaires modifiés dans l'éditeur. Faux : la valeur lue est renvoyée telle quelle (une fiche
+   * du CSV aux horaires partiels n'est pas complétée de jours « fermés »).
+   */
+  openingHoursTouched: boolean;
+  /** Origine du quartier : lu sur la fiche, pris d'une suggestion d'adresse ou saisi à la main. */
+  districtSource: 'initial' | 'suggestion' | 'manual';
   ratings: RatingRowValue[];
 }
 
@@ -53,7 +60,7 @@ export function emptyListingFormValues(): ListingFormValues {
     name: '', establishmentType: 'restaurant', cuisines: [], address: '', latitude: null, longitude: null,
     district: '', phone: '', email: '', websiteUrl: '', instagramUrl: '', facebookUrl: '', tiktokUrl: '',
     googleMapsUrl: '', menuUrl: '', menuFilePath: null, mainPhotoUrl: null, photoUrls: [], openingHours: null,
-    ratings: [],
+    openingHoursTouched: false, districtSource: 'initial', ratings: [],
   };
 }
 
@@ -93,6 +100,8 @@ export function listingToFormValues(l: Listing): ListingFormValues {
     mainPhotoUrl: l.main_photo_url,
     photoUrls: l.photo_urls ?? [],
     openingHours: hours,
+    openingHoursTouched: false,
+    districtSource: 'initial',
     ratings: (l.external_ratings ?? []).map((r) => ({
       source: r.source, rating: String(r.rating), count: String(r.count), url: r.url, capturedAt: r.captured_at,
     })),
@@ -103,14 +112,19 @@ const num = (v: string) => (v.trim() === '' ? NaN : Number(v.trim().replace(',',
 
 /**
  * Valeurs → ListingInput. Position inconnue → NaN (refusée par validateListingInput : choisir
- * l'adresse dans la liste). Création : horaires non renseignés non envoyés (défaut de la base) ;
- * modification : envoyés à null (effacés) seulement si la fiche en avait.
+ * l'adresse dans la liste). Horaires non modifiés : valeur lue renvoyée telle quelle
+ * (`initialOpeningHours`), rien à la création. Modifiés : création sans horaires non envoyés
+ * (défaut de la base) ; modification envoyée à null (effacés) seulement si la fiche en avait.
  */
 export function formValuesToInput(
   v: ListingFormValues,
-  options: { id?: string; hadOpeningHours?: boolean } = {},
+  options: { id?: string; initialOpeningHours?: OpeningHours | null } = {},
 ): ListingInput {
-  const openingHours = v.openingHours ?? (options.id && options.hadOpeningHours ? null : undefined);
+  const initial = options.initialOpeningHours;
+  const hadOpeningHours = !!initial && Object.keys(initial).length > 0;
+  const openingHours = !v.openingHoursTouched
+    ? (options.id && hadOpeningHours ? initial : undefined)
+    : v.openingHours ?? (options.id && hadOpeningHours ? null : undefined);
   return {
     ...(options.id ? { id: options.id } : {}),
     name: v.name,

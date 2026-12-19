@@ -10,6 +10,7 @@ const listingHook = jest.fn();
 const staleHook = jest.fn();
 const rankingHook = jest.fn();
 const delist = jest.fn();
+const saveListing = jest.fn();
 const push = jest.fn();
 let searchParams = new URLSearchParams();
 
@@ -34,7 +35,7 @@ jest.mock('@/lib/hooks/useListings', () => ({
   useListing: (...args: unknown[]) => listingHook(...args),
   useStaleListingRatings: () => staleHook(),
   useAudienceRanking: (...args: unknown[]) => rankingHook(...args),
-  useSaveListing: () => ({ mutateAsync: jest.fn() }),
+  useSaveListing: () => ({ mutateAsync: saveListing }),
   useDelistListing: () => ({ mutateAsync: delist }),
   useReleaseClaimedListing: () => ({ mutateAsync: jest.fn() }),
 }));
@@ -100,13 +101,15 @@ describe('liste des fiches', () => {
     }
   });
 
-  it('?filtre=notes : seulement les fiches de listing_ratings_stale', () => {
+  it('?filtre=notes : lignes de listing_ratings_stale telles quelles, sans lire la liste', () => {
     searchParams = new URLSearchParams('filtre=notes');
-    listingsHook.mockReturnValue({ data: [listing(), listing({ id: OTHER, name: 'Chez Lise' })], isPending: false, error: null });
     staleHook.mockReturnValue({ data: [{ restaurant_id: OTHER, name: 'Chez Lise', oldest_captured_at: '2025-01-01', ratings: [] }], isPending: false, error: null });
     render(<ListingsPage />);
+    expect(listingsHook).not.toHaveBeenCalled();
     expect(screen.getByText('Chez Lise')).toBeInTheDocument();
-    expect(screen.queryByText('Le Petit Bouchon')).not.toBeInTheDocument();
+    expect(screen.getByText('1 janv. 2025')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Chez Lise'));
+    expect(push).toHaveBeenCalledWith(`/listings/${OTHER}`);
     expect(screen.getByRole('link', { name: 'Voir toutes les fiches' })).toHaveAttribute('href', '/listings');
   });
 
@@ -129,7 +132,7 @@ describe('fiche', () => {
   const page = () => render(<ListingDetailPage params={Promise.resolve({ id: RID })} />);
 
   it('fiche en ligne : lien vers l’App, formulaire modifiable, retrait avec code TOTP', async () => {
-    listingHook.mockReturnValue({ data: { listing: listing(), claims: [] }, isPending: false, error: null, dataUpdatedAt: 1 });
+    listingHook.mockReturnValue({ data: { listing: listing(), claims: [] }, isPending: false, error: null });
     delist.mockResolvedValue(null);
     await act(async () => { page(); });
     expect(await screen.findByRole('link', { name: /Voir dans l’App/ }))
@@ -149,7 +152,7 @@ describe('fiche', () => {
         listing: listing({ approval_status: 'pending_admin_review' }),
         claims: [{ id: 'q1', status: 'invited', created_at: '2026-12-01T10:00:00Z', restaurant_name: 'Le Petit Bouchon', city: 'Rouen' }],
       },
-      isPending: false, error: null, dataUpdatedAt: 1,
+      isPending: false, error: null,
     });
     await act(async () => { page(); });
     expect(await screen.findByText(/Cette fiche n’est plus modifiable/)).toBeInTheDocument();
@@ -162,10 +165,28 @@ describe('fiche', () => {
     expect(screen.getByText('Audience (lien : false)')).toBeInTheDocument();
   });
 
+  it('formulaire remonté seulement après une sauvegarde faite ici, jamais sur une autre relecture', async () => {
+    listingHook.mockReturnValue({ data: { listing: listing(), claims: [] }, isPending: false, error: null });
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => { view = page(); });
+    fireEvent.change(await screen.findByLabelText('Nom'), { target: { value: 'Saisie en cours' } });
+    // Relecture (autre onglet, retour du réseau…) : la saisie reste.
+    listingHook.mockReturnValue({ data: { listing: listing({ name: 'Relu ailleurs' }), claims: [] }, isPending: false, error: null });
+    await act(async () => { view!.rerender(<ListingDetailPage params={Promise.resolve({ id: RID })} />); });
+    expect(screen.getByLabelText('Nom')).toHaveValue('Saisie en cours');
+    // Sauvegarde : la mutation rend la main après la relecture, le formulaire reprend la valeur du serveur.
+    saveListing.mockImplementation(async () => {
+      listingHook.mockReturnValue({ data: { listing: listing({ name: 'Saisie en cours enregistrée' }), claims: [] }, isPending: false, error: null });
+      return { id: RID };
+    });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' })); });
+    await waitFor(() => expect(screen.getByLabelText('Nom')).toHaveValue('Saisie en cours enregistrée'));
+  });
+
   it('fiche retirée : ni App ni audience', async () => {
     listingHook.mockReturnValue({
       data: { listing: listing({ approval_status: 'delisted', delisted_at: '2026-12-01T10:00:00Z' }), claims: [] },
-      isPending: false, error: null, dataUpdatedAt: 1,
+      isPending: false, error: null,
     });
     await act(async () => { page(); });
     expect(await screen.findByText('Retirée')).toBeInTheDocument();

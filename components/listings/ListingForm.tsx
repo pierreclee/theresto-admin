@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { MapPin } from 'lucide-react';
+import { MapPin, X } from 'lucide-react';
 import { CUISINES, validateListingInput } from '@/lib/listings/listingRules';
 import {
   emptyListingFormValues,
@@ -148,7 +148,13 @@ export function ListingForm({
       address: s.label,
       latitude: s.latitude,
       longitude: s.longitude,
-      district: prev.district.trim() ? prev.district : (s.district ?? ''),
+      // Quartier saisi à la main : gardé. Sinon celui de la suggestion (changement
+      // d'arrondissement) ; une adresse sans arrondissement efface un quartier pris d'une suggestion.
+      ...(prev.districtSource === 'manual'
+        ? {}
+        : s.district
+          ? { district: s.district, districtSource: 'suggestion' as const }
+          : prev.districtSource === 'suggestion' ? { district: '' } : {}),
     }));
   };
 
@@ -161,7 +167,7 @@ export function ListingForm({
     if (readOnly || pending) return;
     const input = formValuesToInput(values, {
       id: restaurantId,
-      hadOpeningHours: !!initial?.opening_hours && Object.keys(initial.opening_hours).length > 0,
+      initialOpeningHours: initial?.opening_hours ?? null,
     });
     const check = validateListingInput(input);
     if (!check.ok) {
@@ -220,7 +226,24 @@ export function ListingForm({
               ))}
             </div>
             {otherCuisines.length > 0 && (
-              <p className="text-xs text-gray-400 mt-2">Précisions gardées : {otherCuisines.join(', ')}</p>
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <span className="text-xs text-gray-400">Précisions gardées :</span>
+                {otherCuisines.map((c) => (
+                  <span key={c} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-gray-700 bg-gray-100 rounded-md">
+                    {c}
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        aria-label={`Retirer la cuisine ${c}`}
+                        onClick={() => toggleCuisine(c, false)}
+                        className="text-gray-400 hover:text-red-600"
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
             )}
           </fieldset>
         </Section>
@@ -271,7 +294,7 @@ export function ListingForm({
           <TextField
             label="Quartier"
             value={values.district}
-            onChange={(v) => set('district', v)}
+            onChange={(v) => setValues((prev) => ({ ...prev, district: v, districtSource: 'manual' }))}
             placeholder="Vieux-Marché"
           />
         </Section>
@@ -327,7 +350,7 @@ export function ListingForm({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {extraPhotos.map((url, i) => (
               <ListingFileField
-                key={url}
+                key={`${i}-${url}`}
                 restaurantId={restaurantId}
                 kind="photo"
                 label={`Photo ${i + 2}`}
@@ -352,7 +375,11 @@ export function ListingForm({
         </Section>
 
         <Section title="Horaires">
-          <OpeningHoursEditor value={values.openingHours} onChange={(v) => set('openingHours', v)} disabled={readOnly} />
+          <OpeningHoursEditor
+            value={values.openingHours}
+            onChange={(v) => setValues((prev) => ({ ...prev, openingHours: v, openingHoursTouched: true }))}
+            disabled={readOnly}
+          />
         </Section>
 
         <Section title="Notes" hint="Relevées à la main sur chaque site ; un relevé de plus de 6 mois est signalé.">
