@@ -56,7 +56,7 @@ describe('listRestaurantAccessRequestsAction', () => {
         requests: [{
           id: ID, userId: 'u1', restaurantName: 'Chez Paul', city: 'Lyon', phone: '+33612345678',
           message: 'Rappelez-moi le matin', status: 'pending', createdAt: '2026-12-06T10:00:00Z', handledAt: null,
-          email: 'paul@exemple.fr',
+          email: 'paul@exemple.fr', listingRestaurantId: null, listingName: null,
         }],
       },
     });
@@ -65,6 +65,16 @@ describe('listRestaurantAccessRequestsAction', () => {
       performed_by: 'admin-1', details: { status: 'pending', count: 1 },
     })]);
     for (const value of PERSONAL) expect(JSON.stringify(logged())).not.toContain(value);
+  });
+
+  it('demande « Réclamer » : fiche rattachée (identifiant et nom) lue', async () => {
+    const LISTING = '99999999-2222-4333-8444-555555555555';
+    rpc.mockResolvedValue({ data: [{ ...ROW, listing_restaurant_id: LISTING, listing_name: 'Le Bistrot' }], error: null });
+    const result = await listRestaurantAccessRequestsAction();
+    expect(result).toMatchObject({
+      ok: true, data: { requests: [{ id: ID, listingRestaurantId: LISTING, listingName: 'Le Bistrot' }] },
+    });
+    expect(JSON.stringify(logged())).not.toContain('Le Bistrot');
   });
 
   it('« all » : statut NULL envoyé à la RPC', async () => {

@@ -9,6 +9,7 @@ import {
 import { useToast } from '@/components/shared/Toaster';
 import type { InvitationPrefillRequest, TwentyCompany } from '@/lib/utils/twentyPrefill';
 import { InvitationPrefillSummary, TwentyCompanyPicker } from './TwentyCompanyPicker';
+import { LinkedListingNotice, type LinkedListing } from './LinkedListingNotice';
 
 type Invitation = Extract<InviteRestaurantOwnerResult, { ok: true }>;
 
@@ -18,9 +19,11 @@ interface Props {
   initialEmail?: string;
   /** Appelé dès que l'invitation a été créée. */
   onInvited?: () => void;
+  /** Fiche non partenaire à lier (elle devient le restaurant du compte à l'étape 1). */
+  listing?: LinkedListing;
 }
 
-export function InviteRestaurantModal({ onClose, initialEmail, onInvited }: Props) {
+export function InviteRestaurantModal({ onClose, initialEmail, onInvited, listing }: Props) {
   const [email, setEmail] = useState(initialEmail ?? '');
   const [error, setError] = useState('');
   const [isPending, setIsPending] = useState(false);
@@ -42,9 +45,11 @@ export function InviteRestaurantModal({ onClose, initialEmail, onInvited }: Prop
           ? { twentyCompanyId: company.id, photoConsent: true, photoUrl: company.photoUrl }
           : { twentyCompanyId: company.id, photoConsent: false }
         : undefined;
-      const result = prefill
-        ? await inviteRestaurantOwnerAction(email.trim(), 'email', prefill)
-        : await inviteRestaurantOwnerAction(email.trim());
+      const result = listing
+        ? await inviteRestaurantOwnerAction(email.trim(), 'email', prefill, listing.id)
+        : prefill
+          ? await inviteRestaurantOwnerAction(email.trim(), 'email', prefill)
+          : await inviteRestaurantOwnerAction(email.trim());
       setPrefillRequested(!!prefill);
       if (result.ok) {
         setInvitation(result);
@@ -148,6 +153,8 @@ export function InviteRestaurantModal({ onClose, initialEmail, onInvited }: Prop
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF6B35]/30 focus:border-[#FF6B35] read-only:bg-gray-50 read-only:text-gray-600"
             />
+
+            {listing && <LinkedListingNotice listing={listing} />}
 
             <TwentyCompanyPicker
               value={company}

@@ -19,15 +19,15 @@ jest.mock('@/lib/hooks/useAccessRequests', () => ({
 const toast = jest.fn();
 jest.mock('@/components/shared/Toaster', () => ({ useToast: () => toast }));
 jest.mock('@/components/restaurants/InviteRestaurantModal', () => ({
-  InviteRestaurantModal: (p: { initialEmail?: string; onInvited?: () => void }) => (
-    <div data-testid="invite-email" data-email={p.initialEmail}>
+  InviteRestaurantModal: (p: { initialEmail?: string; onInvited?: () => void; listing?: { id: string; name: string | null } }) => (
+    <div data-testid="invite-email" data-email={p.initialEmail} data-listing={p.listing ? `${p.listing.id}|${p.listing.name}` : ''}>
       <button onClick={p.onInvited}>simuler invitation</button>
     </div>
   ),
 }));
 jest.mock('@/components/restaurants/AccompaniedOnboardingModal', () => ({
-  AccompaniedOnboardingModal: (p: { initialEmail?: string; onInvited?: () => void }) => (
-    <div data-testid="invite-accompanied" data-email={p.initialEmail}>
+  AccompaniedOnboardingModal: (p: { initialEmail?: string; onInvited?: () => void; listing?: { id: string; name: string | null } }) => (
+    <div data-testid="invite-accompanied" data-email={p.initialEmail} data-listing={p.listing ? `${p.listing.id}|${p.listing.name}` : ''}>
       <button onClick={p.onInvited}>simuler invitation</button>
     </div>
   ),
@@ -36,7 +36,10 @@ jest.mock('@/components/restaurants/AccompaniedOnboardingModal', () => ({
 const pending: AccessRequest = {
   id: 'req-1', userId: 'u1', restaurantName: 'Chez Paul', city: 'Lyon', phone: '+33612345678',
   message: 'x'.repeat(200), status: 'pending', createdAt: '2026-12-06T10:00:00Z', handledAt: null,
-  email: 'paul@exemple.fr',
+  email: 'paul@exemple.fr', listingRestaurantId: null, listingName: null,
+};
+const claim: AccessRequest = {
+  ...pending, id: 'req-3', restaurantName: 'Le Bistrot (réclamé)', listingRestaurantId: 'lst-1', listingName: 'Le Bistrot',
 };
 const invited: AccessRequest = {
   ...pending, id: 'req-2', restaurantName: 'Le Zinc', status: 'invited', handledAt: '2026-12-07T10:00:00Z', message: null,
@@ -124,8 +127,29 @@ describe('table', () => {
     fireEvent.click(screen.getByRole('button', { name: choice }));
     const modal = screen.getByTestId(testId);
     expect(modal.getAttribute('data-email')).toBe('paul@exemple.fr');
+    expect(modal.getAttribute('data-listing')).toBe('');
     fireEvent.click(within(modal).getByRole('button', { name: 'simuler invitation' }));
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(VIEW_NAMES)('%s, demande « Réclamer » : fiche affichée avec son lien, « — » sans fiche', (view) => {
+    render(<AccessRequestsTable requests={[claim, pending]} />);
+    const scope = within(VIEWS[view]());
+    expect(scope.getByRole('link', { name: 'Fiche Le Bistrot' }).getAttribute('href')).toBe('/listings/lst-1');
+    expect(scope.getAllByRole('link', { name: /^Fiche / })).toHaveLength(1);
+  });
+
+  it.each(
+    VIEW_NAMES.flatMap((view) => [
+      [view, 'Invitation par e-mail (7 jours)', 'invite-email'],
+      [view, 'Parcours accompagné (2 heures, lien et QR code)', 'invite-accompanied'],
+    ]),
+  )('%s, demande « Réclamer », Inviter → %s : invitation liée à la fiche', (view, choice, testId) => {
+    render(<AccessRequestsTable requests={[claim]} />);
+    fireEvent.click(within(VIEWS[view as View]()).getByRole('button', { name: 'Inviter Le Bistrot (réclamé)' }));
+    expect(screen.getByRole('dialog').textContent).toMatch(/liée à la fiche « Le Bistrot »/);
+    fireEvent.click(screen.getByRole('button', { name: choice }));
+    expect(screen.getByTestId(testId).getAttribute('data-listing')).toBe('lst-1|Le Bistrot');
   });
 
   it.each(VIEW_NAMES)('%s, compte supprimé (adresse NULL) : « Inviter » désactivé', (view) => {

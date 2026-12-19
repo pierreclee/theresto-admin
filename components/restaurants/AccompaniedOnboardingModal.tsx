@@ -17,6 +17,7 @@ import { useToast } from '@/components/shared/Toaster';
 import { buildQrMatrix, qrSvg } from '@/lib/links/qrCode';
 import type { InvitationPrefillRequest, TwentyCompany } from '@/lib/utils/twentyPrefill';
 import { InvitationPrefillSummary, TwentyCompanyPicker } from './TwentyCompanyPicker';
+import { LinkedListingNotice, type LinkedListing } from './LinkedListingNotice';
 
 type Invitation = Extract<InviteRestaurantOwnerResult, { ok: true }>;
 
@@ -26,6 +27,8 @@ interface Props {
   initialEmail?: string;
   /** Appelé dès qu'une invitation a été créée (quel que soit son parcours). */
   onInvited?: () => void;
+  /** Fiche non partenaire à lier (elle devient le restaurant du compte à l'étape 1). */
+  listing?: LinkedListing;
 }
 
 /**
@@ -57,7 +60,7 @@ export function invitationQrDataUrl(url: string): string | null {
   }
 }
 
-export function AccompaniedOnboardingModal({ onClose, initialEmail, onInvited }: Props) {
+export function AccompaniedOnboardingModal({ onClose, initialEmail, onInvited, listing }: Props) {
   const [email, setEmail] = useState(initialEmail ?? '');
   const [error, setError] = useState('');
   const [isPending, setIsPending] = useState(false);
@@ -84,9 +87,11 @@ export function AccompaniedOnboardingModal({ onClose, initialEmail, onInvited }:
           ? { twentyCompanyId: company.id, photoConsent: true, photoUrl: company.photoUrl }
           : { twentyCompanyId: company.id, photoConsent: false }
         : undefined;
-      const result = prefill
-        ? await inviteRestaurantOwnerAction(email.trim(), 'accompanied', prefill)
-        : await inviteRestaurantOwnerAction(email.trim(), 'accompanied');
+      const result = listing
+        ? await inviteRestaurantOwnerAction(email.trim(), 'accompanied', prefill, listing.id)
+        : prefill
+          ? await inviteRestaurantOwnerAction(email.trim(), 'accompanied', prefill)
+          : await inviteRestaurantOwnerAction(email.trim(), 'accompanied');
       setPrefillRequested(!!prefill);
       if (result.ok) {
         onInvited?.();
@@ -221,6 +226,8 @@ export function AccompaniedOnboardingModal({ onClose, initialEmail, onInvited }:
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF6B35]/30 focus:border-[#FF6B35] read-only:bg-gray-50 read-only:text-gray-600"
             />
+
+            {listing && <LinkedListingNotice listing={listing} />}
 
             <TwentyCompanyPicker
               value={company}

@@ -17,6 +17,13 @@ export interface AccessRequest {
   handledAt: string | null;
   /** Adresse du compte Auth ; null si le compte n'existe plus. */
   email: string | null;
+  /**
+   * Fiche non partenaire réclamée depuis l'App (« Réclamer mon restaurant ») : l'invitation lui
+   * est liée (elle devient le restaurant du compte à l'étape 1). Null sans fiche.
+   */
+  listingRestaurantId: string | null;
+  /** Nom de la fiche réclamée (null sans fiche). */
+  listingName: string | null;
 }
 
 export interface AccessRequestList {
