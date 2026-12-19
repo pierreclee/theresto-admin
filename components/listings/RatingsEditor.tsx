@@ -1,8 +1,9 @@
 'use client';
 
 import { ExternalLink, Plus, Trash2 } from 'lucide-react';
-import { isRatingDateOld, RATING_SOURCE_LABELS, todayIso, type RatingRowValue } from '@/lib/listings/listingFormValues';
-import { monthsSince } from '@/lib/listings/listingMenuDraft';
+import {
+  isRatingDateOld, monthsSince, RATING_SOURCE_LABELS, todayIso, type RatingRowValue,
+} from '@/lib/listings/listingFormValues';
 import type { RatingSource } from '@/lib/types/listings';
 
 const SOURCES = Object.keys(RATING_SOURCE_LABELS) as RatingSource[];

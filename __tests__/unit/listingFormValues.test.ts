@@ -2,8 +2,7 @@ import {
   emptyListingFormValues,
   formValuesToInput,
   isRatingDateOld,
-  oldestRatingDate,
-} from '@/lib/listings/listingFormValues';
+  oldestRatingDate, monthsSince } from '@/lib/listings/listingFormValues';
 import { parseAddressSuggestions, searchAddressGeoplateforme } from '@/lib/listings/addressSearch';
 
 describe('valeurs du formulaire d’une fiche', () => {
@@ -81,5 +80,14 @@ describe('suggestions d’adresse (Géoplateforme)', () => {
   it('statut autre que 200 : erreur', async () => {
     const fetchFn = jest.fn().mockResolvedValue({ status: 503, json: async () => ({}) });
     await expect(searchAddressGeoplateforme('1 rue', fetchFn as unknown as typeof fetch)).rejects.toThrow('503');
+  });
+});
+
+describe('monthsSince', () => {
+  it('mois pleins écoulés depuis le relevé', () => {
+    const now = new Date('2026-12-19T12:00:00Z');
+    expect(monthsSince('2026-05-19', now)).toBe(7);
+    expect(monthsSince('2026-05-20', now)).toBe(6);
+    expect(monthsSince('pas une date', now)).toBeNull();
   });
 });

@@ -40,7 +40,7 @@ export function InviteRestaurantModal({ onClose, initialEmail, onInvited, listin
     setError('');
     setIsPending(true);
     try {
-      const prefill: InvitationPrefillRequest | undefined = company
+      const prefill: InvitationPrefillRequest | undefined = company && !listing
         ? company.photoValidated && company.photoUrl && photoConsent
           ? { twentyCompanyId: company.id, photoConsent: true, photoUrl: company.photoUrl }
           : { twentyCompanyId: company.id, photoConsent: false }
@@ -154,15 +154,18 @@ export function InviteRestaurantModal({ onClose, initialEmail, onInvited, listin
               className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF6B35]/30 focus:border-[#FF6B35] read-only:bg-gray-50 read-only:text-gray-600"
             />
 
-            {listing && <LinkedListingNotice listing={listing} />}
-
-            <TwentyCompanyPicker
-              value={company}
-              onChange={setCompany}
-              photoConsent={photoConsent}
-              onPhotoConsentChange={setPhotoConsent}
-              disabled={isPending}
-            />
+            {/* Fiche liée : elle est la source du préremplissage, pas de fiche Twenty en plus. */}
+            {listing ? (
+              <LinkedListingNotice listing={listing} />
+            ) : (
+              <TwentyCompanyPicker
+                value={company}
+                onChange={setCompany}
+                photoConsent={photoConsent}
+                onPhotoConsentChange={setPhotoConsent}
+                disabled={isPending}
+              />
+            )}
 
             {error && (
               <p role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">

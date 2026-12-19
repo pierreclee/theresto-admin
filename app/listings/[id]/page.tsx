@@ -98,6 +98,12 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
               <ExternalLink size={13} />
             </a>
           )}
+          <Link
+            href={`/listings/removals?fiche=${listing.id}`}
+            className="block text-xs text-gray-500 hover:text-[#FF6B35] hover:underline"
+          >
+            Demandes de retrait de cette fiche
+          </Link>
           {listing.approval_status === 'delisted' && listing.delisted_at && (
             <p className="text-xs text-gray-400">Retirée le {shortDate(listing.delisted_at)} : nom, adresse, position et référence gardés 3 ans (opposition au réimport).</p>
           )}

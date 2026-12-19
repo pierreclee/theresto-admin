@@ -7,9 +7,8 @@ import { AlertTriangle, Flag, Plus, Search, Upload } from 'lucide-react';
 import { Table } from '@/components/shared/Table';
 import { Badge } from '@/components/shared/Badge';
 import { PeriodTabs } from '@/components/shared/StatBars';
-import {
-  useAudienceRanking, useListingRemovals, useListings, useStaleListingRatings, type ListingsFilter,
-} from '@/lib/hooks/useListings';
+import { useAudienceRanking, useListings, useStaleListingRatings, type ListingsFilter } from '@/lib/hooks/useListings';
+import { useNotifications } from '@/lib/hooks/useNotifications';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { formatPhone, LISTING_STATUS_LABELS, menuKindLabel, shortDate } from '@/lib/listings/listingDisplay';
 import { isRatingDateOld, oldestRatingDate } from '@/lib/listings/listingFormValues';
@@ -42,9 +41,13 @@ function ListingsContent() {
   const staleOnly = searchParams.get('filtre') === 'notes';
   const [view, setView] = useState<'fiches' | 'audience'>(searchParams.get('vue') === 'audience' ? 'audience' : 'fiches');
   const [status, setStatus] = useState<Exclude<ListingsFilter, 'all'>>('listed');
-  // Demandes de retrait à traiter (lecture journalisée par la RPC, relue après une décision).
-  const removals = useListingRemovals('pending');
-  const pendingRemovals = removals.data?.length ?? 0;
+  // Demandes de retrait en attente lues dans la cloche (déjà chargée, sans nouvelle lecture
+  // journalisée) : somme des `count` des éléments listing_removal (un par fiche). Cloche coupée
+  // ou en erreur : lien sans nombre.
+  const feed = useNotifications().data;
+  const pendingRemovals = feed
+    ? feed.items.filter((i) => i.kind === 'listing_removal').reduce((n, i) => n + Math.max(1, i.count), 0)
+    : null;
 
   return (
     <div className="space-y-5">
@@ -59,11 +62,11 @@ function ListingsContent() {
           <Link
             href="/listings/removals"
             className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border rounded-lg ${
-              pendingRemovals > 0 ? 'text-red-700 border-red-200 bg-red-50 hover:bg-red-100' : 'text-gray-700 border-gray-200 hover:bg-gray-50'
+              pendingRemovals ? 'text-red-700 border-red-200 bg-red-50 hover:bg-red-100' : 'text-gray-700 border-gray-200 hover:bg-gray-50'
             }`}
           >
             <Flag size={15} />
-            {removals.data ? `Demandes de retrait (${pendingRemovals})` : 'Demandes de retrait'}
+            {pendingRemovals === null ? 'Demandes de retrait' : `Demandes de retrait (${pendingRemovals})`}
           </Link>
           <Link
             href="/listings/import"

@@ -3,9 +3,7 @@
  * admin_import_listing_menu, mêmes règles que l'App (lib/features/menu_import/domain/
  * menu_import_draft.dart du dépôt theresto_app : prix de base, groupe tarifé, bornes).
  */
-import {
-  draftProblems, monthsSince, parseMenuDraft, parsePriceInput, toImportPayload,
-} from '@/lib/listings/listingMenuDraft';
+import { draftProblems, parseMenuDraft, parsePriceInput, toImportPayload } from '@/lib/listings/listingMenuDraft';
 
 // Charge lue par les assertions (forme libre de import_menu).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -119,14 +117,5 @@ describe('draftProblems', () => {
     const d = parseMenuDraft(RAW)!;
     d.categories[0].dishes[1].variantGroups[0].options[1].price = null;
     expect(draftProblems(d)).toContain('« Pizza » : une option sans prix.');
-  });
-});
-
-describe('monthsSince', () => {
-  it('mois pleins écoulés depuis le relevé', () => {
-    const now = new Date('2026-12-19T12:00:00Z');
-    expect(monthsSince('2026-05-19', now)).toBe(7);
-    expect(monthsSince('2026-05-20', now)).toBe(6);
-    expect(monthsSince('pas une date', now)).toBeNull();
   });
 });

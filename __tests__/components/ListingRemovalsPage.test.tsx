@@ -15,6 +15,8 @@ jest.mock('next/link', () => ({
     <a href={href} className={className}>{children}</a>
   ),
 }));
+let searchParams = new URLSearchParams();
+jest.mock('next/navigation', () => ({ useSearchParams: () => searchParams }));
 jest.mock('@/components/shared/Toaster', () => ({ useToast: () => toast }));
 jest.mock('@/lib/hooks/useListings', () => ({
   useListingRemovals: (s: string) => removalsHook(s),
@@ -33,6 +35,7 @@ const CLAIMED: ListingRemovalRequest = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  searchParams = new URLSearchParams();
   removalsHook.mockReturnValue({ data: [REQ, CLAIMED], isPending: false, error: null });
 });
 
@@ -103,4 +106,25 @@ it('motif de plus de 2 000 caractères : confirmation désactivée', () => {
   fireEvent.change(within(dialog).getByLabelText('Motif (facultatif)'), { target: { value: 'x'.repeat(2001) } });
   fireEvent.change(code(), { target: { value: '123456' } });
   expect((within(dialog).getByRole('button', { name: 'Refuser la demande' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('fiche déjà retirée : « Retirer la fiche » permis, avec l’explication des demandes closes', async () => {
+  const DELISTED = { ...REQ, id: 'req-3', restaurant_id: 'r-3', restaurant_name: 'Le Zinc', restaurant_status: 'delisted' as const };
+  removalsHook.mockReturnValue({ data: [DELISTED], isPending: false, error: null });
+  mutateAsync.mockResolvedValue(null);
+  render(<ListingRemovalsPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Retirer la fiche Le Zinc' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.textContent).toContain('La fiche est déjà retirée : les demandes en attente seront closes et le demandeur prévenu.');
+  fireEvent.change(code(), { target: { value: '123456' } });
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Retirer la fiche' })); });
+  await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ requestId: 'req-3', decision: 'removed', totpCode: '123456' }));
+});
+
+it('?fiche=<id> : demandes de cette seule fiche, lien vers toutes', () => {
+  searchParams = new URLSearchParams('fiche=r-2');
+  render(<ListingRemovalsPage />);
+  expect(screen.queryByText('Le Bouchon')).toBeNull();
+  expect(screen.getByText('Chez Lise')).toBeTruthy();
+  expect(screen.getByText('Toutes les fiches').closest('a')).toHaveAttribute('href', '/listings/removals');
 });

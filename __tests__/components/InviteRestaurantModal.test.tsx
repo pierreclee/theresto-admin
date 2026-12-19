@@ -97,6 +97,8 @@ it('fiche non partenaire liée : rappel affiché et identifiant de la fiche tran
   (inviteRestaurantOwnerAction as jest.Mock).mockResolvedValue({ ...invitation, auditLogged: true });
   render(<InviteRestaurantModal onClose={jest.fn()} initialEmail="a@test.com" listing={{ id: 'lst-1', name: 'Le Bistrot' }} />);
   expect(screen.getByText(/Invitation liée à la fiche « Le Bistrot »/)).toBeTruthy();
+  // La fiche est la source du préremplissage : pas de choix d'une fiche Twenty.
+  expect(screen.queryByLabelText('Fiche Twenty (facultatif)')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: "Envoyer l'invitation" }));
   await waitFor(() => expect(screen.getByText('Lien d’invitation')).toBeTruthy());
   expect(inviteRestaurantOwnerAction).toHaveBeenCalledWith('a@test.com', 'email', undefined, 'lst-1');

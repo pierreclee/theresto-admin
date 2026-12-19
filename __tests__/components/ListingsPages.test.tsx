@@ -9,7 +9,6 @@ const listingsHook = jest.fn();
 const listingHook = jest.fn();
 const staleHook = jest.fn();
 const rankingHook = jest.fn();
-const removalsHook = jest.fn();
 const delist = jest.fn();
 const saveListing = jest.fn();
 const push = jest.fn();
@@ -40,8 +39,9 @@ jest.mock('@/lib/hooks/useListings', () => ({
   useDelistListing: () => ({ mutateAsync: delist }),
   useReleaseClaimedListing: () => ({ mutateAsync: jest.fn() }),
   useRefreshListing: () => jest.fn(),
-  useListingRemovals: (...args: unknown[]) => removalsHook(...args),
 }));
+const notificationsHook = jest.fn();
+jest.mock('@/lib/hooks/useNotifications', () => ({ useNotifications: () => notificationsHook() }));
 jest.mock('@/components/listings/MergeListingModal', () => ({
   MergeListingModal: ({ listing }: { listing: { id: string } }) => <div data-testid="merge">{listing.id}</div>,
 }));
@@ -78,7 +78,7 @@ beforeEach(() => {
   listingsHook.mockReturnValue({ data: [], isPending: false, error: null });
   staleHook.mockReturnValue({ data: [], isPending: false, error: null });
   rankingHook.mockReturnValue({ data: [], isPending: false, error: null });
-  removalsHook.mockReturnValue({ data: [], isPending: false, error: null });
+  notificationsHook.mockReturnValue({ data: undefined });
 });
 
 describe('liste des fiches', () => {
@@ -105,11 +105,19 @@ describe('liste des fiches', () => {
     expect(listingsHook).toHaveBeenLastCalledWith('delisted', '');
   });
 
-  it('lien « Demandes de retrait » avec le nombre en attente', () => {
-    removalsHook.mockReturnValue({ data: [{ id: 'a' }, { id: 'b' }], isPending: false, error: null });
+  it('lien « Demandes de retrait » : nombre pris dans la cloche (somme des count listing_removal)', () => {
+    notificationsHook.mockReturnValue({
+      data: { items: [
+        { kind: 'listing_removal', count: 2 }, { kind: 'listing_removal', count: 1 }, { kind: 'access_request', count: 5 },
+      ] },
+    });
     render(<ListingsPage />);
-    expect(removalsHook).toHaveBeenCalledWith('pending');
-    expect(screen.getByRole('link', { name: /Demandes de retrait \(2\)/ })).toHaveAttribute('href', '/listings/removals');
+    expect(screen.getByRole('link', { name: /Demandes de retrait \(3\)/ })).toHaveAttribute('href', '/listings/removals');
+  });
+
+  it('cloche coupée ou en erreur : lien sans nombre', () => {
+    render(<ListingsPage />);
+    expect(screen.getByRole('link', { name: /Demandes de retrait/ }).textContent).toBe('Demandes de retrait');
   });
 
   it('recherche par nom transmise après une courte pause', () => {
@@ -266,5 +274,7 @@ describe('fiche', () => {
     expect(await screen.findByText('Retirée')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Voir dans l’App/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Audience/)).not.toBeInTheDocument();
+    // Les demandes de retrait d'une fiche retirée restent accessibles (« Retirer » les clôt).
+    expect(screen.getByRole('link', { name: 'Demandes de retrait de cette fiche' })).toHaveAttribute('href', `/listings/removals?fiche=${RID}`);
   });
 });

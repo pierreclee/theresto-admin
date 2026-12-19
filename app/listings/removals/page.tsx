@@ -6,7 +6,8 @@
 // fiche ; « Refuser » cette demande seule. La réponse au demandeur part par e-mail depuis la base
 // (déclencheur trg_listing_removal_decided) : aucune adresse n'est lue ni affichée ici.
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronLeft, Trash2, XCircle } from 'lucide-react';
 import { Table } from '@/components/shared/Table';
@@ -34,8 +35,22 @@ function tabClass(active: boolean) {
 }
 
 export default function ListingRemovalsPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-gray-400 py-8 text-center">Chargement…</p>}>
+      <RemovalsContent />
+    </Suspense>
+  );
+}
+
+/** Fiche retirée ou en ligne : la décision « Retirer » est permise (déjà retirée : demandes closes). */
+const removable = (s: ListingRemovalRequest['restaurant_status']) => s === 'listed' || s === 'delisted';
+
+function RemovalsContent() {
+  // `?fiche=<id>` (lien de la page d'une fiche) : demandes de cette seule fiche.
+  const fiche = useSearchParams().get('fiche');
   const [status, setStatus] = useState<ListingRemovalStatus>('pending');
-  const { data, isPending, error } = useListingRemovals(status);
+  const { data: allRows, isPending, error } = useListingRemovals(status);
+  const data = allRows && fiche ? allRows.filter((r) => r.restaurant_id === fiche) : allRows;
   const decide = useDecideRemoval();
   const toast = useToast();
   const [dialog, setDialog] = useState<Decision | null>(null);
@@ -88,7 +103,7 @@ export default function ListingRemovalsPage() {
         label: 'Décision',
         render: (_: unknown, row: ListingRemovalRequest) => (
           <span className="flex flex-wrap gap-1.5 justify-end">
-            {row.restaurant_status === 'listed' && (
+            {removable(row.restaurant_status) && (
               <button
                 type="button"
                 onClick={() => open(row, 'removed')}
@@ -130,6 +145,13 @@ export default function ListingRemovalsPage() {
         </p>
       </div>
 
+      {fiche && (
+        <p className="text-sm text-gray-600">
+          Demandes d’une seule fiche.{' '}
+          <Link href="/listings/removals" className="text-[#FF6B35] hover:underline">Toutes les fiches</Link>
+        </p>
+      )}
+
       <div role="tablist" aria-label="Statut des demandes" className="flex gap-1 overflow-x-auto">
         {TABS.map((t) => (
           <button key={t.value} type="button" role="tab" aria-selected={status === t.value} onClick={() => setStatus(t.value)} className={tabClass(status === t.value)}>
@@ -149,12 +171,14 @@ export default function ListingRemovalsPage() {
           <Table columns={columns} data={data ?? []} keyField="id" loading={isPending} />
         )}
       </section>
-      {(data?.length ?? 0) >= 500 && <p className="text-xs text-gray-400">Liste limitée aux 500 demandes les plus récentes.</p>}
+      {(allRows?.length ?? 0) >= 500 && <p className="text-xs text-gray-400">Liste limitée aux 500 demandes les plus récentes.</p>}
 
       {dialog?.decision === 'removed' && (
         <ListingTotpModal
           title="Retirer la fiche"
-          warning="La fiche disparaît de l’App et toutes ses demandes en attente sont closes. Téléphone, liens, notes, photos, carte, horaires et audience sont effacés ; nom, adresse, position et référence sont gardés 3 ans pour ne pas la réimporter. Le demandeur est prévenu par e-mail."
+          warning={dialog.request.restaurant_status === 'delisted'
+            ? 'La fiche est déjà retirée : les demandes en attente seront closes et le demandeur prévenu.'
+            : "La fiche disparaît de l’App et toutes ses demandes en attente sont closes. Téléphone, liens, notes, photos, carte, horaires et audience sont effacés ; nom, adresse, position et référence sont gardés 3 ans pour ne pas la réimporter. Le demandeur est prévenu par e-mail."}
           confirmLabel="Retirer la fiche"
           danger
           onClose={() => setDialog(null)}
