@@ -45,6 +45,11 @@ jest.mock('@/lib/hooks/useListings', () => ({
 jest.mock('@/components/listings/MergeListingModal', () => ({
   MergeListingModal: ({ listing }: { listing: { id: string } }) => <div data-testid="merge">{listing.id}</div>,
 }));
+jest.mock('@/components/listings/ListingMenuImport', () => ({
+  ListingMenuImport: ({ restaurantId, hasTheRestoMenu }: { restaurantId: string; hasTheRestoMenu: boolean }) => (
+    <div data-testid="menu-import">{restaurantId}|{String(hasTheRestoMenu)}</div>
+  ),
+}));
 jest.mock('@/components/listings/InviteListingOwner', () => ({
   InviteListingOwner: ({ listing }: { listing: { id: string; name: string } }) => <div data-testid="invite">{listing.id}|{listing.name}</div>,
 }));
@@ -208,6 +213,22 @@ describe('fiche', () => {
     expect(screen.getByTestId('invite').textContent).toBe(`${RID}|Le Petit Bouchon`);
     fireEvent.click(screen.getByRole('button', { name: /Fusionner avec un restaurant partenaire/ }));
     expect(screen.getByTestId('merge').textContent).toBe(RID);
+    expect(screen.getByTestId('menu-import').textContent).toBe(`${RID}|false`);
+  });
+
+  it('note relevée il y a plus de 6 mois : « mettre à jour » vers la page de la note', async () => {
+    listingHook.mockReturnValue({
+      data: {
+        listing: listing({ external_ratings: [{ source: 'google', rating: 4.5, count: 10, url: 'https://maps.app.goo.gl/x', captured_at: '2020-01-01' }] }),
+        claims: [],
+      },
+      isPending: false, error: null,
+    });
+    await act(async () => { page(); });
+    const link = await screen.findByRole('link', { name: /mettre à jour/ });
+    expect(link).toHaveAttribute('href', 'https://maps.app.goo.gl/x');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getByText(/Relevé il y a \d+ mois/)).toBeInTheDocument();
   });
 
   it('demande rattachée en attente : « Inviter depuis les demandes » ; aucun lien pour un autre statut', async () => {
@@ -233,6 +254,7 @@ describe('fiche', () => {
     await screen.findByText(/Cette fiche n’est plus modifiable/);
     expect(screen.queryByRole('button', { name: /Inviter le restaurateur/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Fusionner/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('menu-import')).not.toBeInTheDocument();
   });
 
   it('fiche retirée : ni App ni audience', async () => {

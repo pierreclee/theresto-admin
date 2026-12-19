@@ -11,6 +11,7 @@ import { ListingAudiencePanel } from '@/components/listings/ListingAudiencePanel
 import { ListingTotpModal } from '@/components/listings/ListingTotpModal';
 import { MergeListingModal } from '@/components/listings/MergeListingModal';
 import { InviteListingOwner } from '@/components/listings/InviteListingOwner';
+import { ListingMenuImport } from '@/components/listings/ListingMenuImport';
 import {
   useDelistListing, useListing, useRefreshListing, useReleaseClaimedListing, useSaveListing,
 } from '@/lib/hooks/useListings';
@@ -157,6 +158,8 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
         readOnly={!editable}
         onSubmit={onSubmit}
       />
+
+      {editable && <ListingMenuImport restaurantId={listing.id} hasTheRestoMenu={listing.has_theresto_menu} />}
 
       {isPublic && <ListingAudiencePanel restaurantId={listing.id} canShareLink={editable} />}
 

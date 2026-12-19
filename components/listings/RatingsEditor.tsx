@@ -1,7 +1,8 @@
 'use client';
 
-import { Plus, Trash2 } from 'lucide-react';
-import { RATING_SOURCE_LABELS, todayIso, type RatingRowValue } from '@/lib/listings/listingFormValues';
+import { ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { isRatingDateOld, RATING_SOURCE_LABELS, todayIso, type RatingRowValue } from '@/lib/listings/listingFormValues';
+import { monthsSince } from '@/lib/listings/listingMenuDraft';
 import type { RatingSource } from '@/lib/types/listings';
 
 const SOURCES = Object.keys(RATING_SOURCE_LABELS) as RatingSource[];
@@ -86,6 +87,7 @@ export function RatingsEditor({
                 </span>
               </label>
             </div>
+            <StaleRatingNotice row={r} />
             {!disabled && (
               <div className="flex flex-wrap gap-3 mt-2">
                 <button
@@ -125,5 +127,27 @@ export function RatingsEditor({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Relevé de plus de 6 mois (même limite que listing_ratings_stale, qui fait foi pour la cloche) :
+ * « Relevé il y a 7 mois : mettre à jour », lien vers la page de la note dans un nouvel onglet.
+ */
+export function StaleRatingNotice({ row, now = new Date() }: { row: RatingRowValue; now?: Date }) {
+  if (!isRatingDateOld(row.capturedAt || null, now)) return null;
+  const months = monthsSince(row.capturedAt, now);
+  const label = months === null ? 'Relevé ancien' : `Relevé il y a ${months} mois`;
+  const url = /^https:\/\//i.test(row.url) ? row.url : null;
+  return (
+    <p className="mt-2 text-xs text-orange-700">
+      {label} :{' '}
+      {url ? (
+        <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium underline">
+          mettre à jour
+          <ExternalLink size={11} />
+        </a>
+      ) : 'mettre à jour'}
+    </p>
   );
 }
