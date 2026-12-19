@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { AlertTriangle, Download, Info } from 'lucide-react';
 import { useShortLinksOverview, useShortLinkStats, downloadShortLinkStatsCsv } from '@/lib/hooks/useShortLinks';
-import { NONE_KEY, PLATFORM_LABELS, STATS_PERIODS, type CountEntry, type StatsPeriod } from '@/lib/links/linkStats';
+import { NONE_KEY, PLATFORM_LABELS, STATS_PERIODS, type StatsPeriod } from '@/lib/links/linkStats';
+import { DailyBars, PeriodTabs, Shares } from '@/components/shared/StatBars';
 import { useToast } from '@/components/shared/Toaster';
 
 export const SCANS_NOT_INSTALLS =
@@ -11,24 +12,6 @@ export const SCANS_NOT_INSTALLS =
 
 const nf = new Intl.NumberFormat('fr-FR');
 const pct = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
-
-function PeriodTabs({ value, onChange }: { value: StatsPeriod; onChange: (p: StatsPeriod) => void }) {
-  return (
-    <div role="tablist" aria-label="Période" className="flex gap-1">
-      {STATS_PERIODS.map((p) => (
-        <button
-          key={p}
-          role="tab"
-          aria-selected={value === p}
-          onClick={() => onChange(p)}
-          className={`px-3 py-1.5 text-xs font-medium rounded-lg ${value === p ? 'bg-[#FF6B35] text-white' : 'text-gray-600 bg-gray-50 hover:bg-gray-100'}`}
-        >
-          {p} jours
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function CsvButton({ linkId, days }: { linkId: string | null; days: StatsPeriod }) {
   const toast = useToast();
@@ -72,53 +55,6 @@ function Reminder() {
   );
 }
 
-function Shares({ title, entries, total, labelOf }: { title: string; entries: CountEntry[]; total: number; labelOf?: (k: string) => string }) {
-  return (
-    <div>
-      <h4 className="text-xs font-semibold text-gray-700 mb-2">{title}</h4>
-      {entries.length === 0 ? (
-        <p className="text-xs text-gray-400">Aucun scan.</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {entries.slice(0, 12).map((e) => (
-            <li key={e.key} className="text-xs">
-              <div className="flex justify-between gap-2">
-                <span className="text-gray-700 truncate">{labelOf ? labelOf(e.key) : e.key}</span>
-                <span className="text-gray-500 tabular-nums">{nf.format(e.hits)} · {pct.format(total ? e.hits / total : 0)}</span>
-              </div>
-              <div className="h-1.5 bg-gray-100 rounded-full mt-1 overflow-hidden">
-                <div className="h-full bg-[#FF6B35]" style={{ width: `${total ? (e.hits / total) * 100 : 0}%` }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function DailyBars({ byDay }: { byDay: { day: string; hits: number; botHits: number }[] }) {
-  const max = Math.max(1, ...byDay.map((d) => d.hits));
-  return (
-    <div>
-      <div className="flex items-end gap-px h-32" role="img" aria-label="Scans par jour">
-        {byDay.map((d) => (
-          <div
-            key={d.day}
-            title={`${new Date(`${d.day}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : ${nf.format(d.hits)} scan(s), ${nf.format(d.botHits)} robot(s)`}
-            className="flex-1 bg-[#FF6B35]/80 hover:bg-[#FF6B35] rounded-t-sm min-h-px"
-            style={{ height: `${(d.hits / max) * 100}%` }}
-          />
-        ))}
-      </div>
-      <div className="flex justify-between text-[10px] text-gray-400 mt-1">
-        <span>{byDay[0]?.day}</span>
-        <span>{byDay[byDay.length - 1]?.day}</span>
-      </div>
-    </div>
-  );
-}
-
 function ErrorBox({ message }: { message: string }) {
   return (
     <div className="p-3 bg-red-50 border border-red-100 text-red-600 rounded-lg text-sm flex items-center gap-2">
@@ -138,7 +74,7 @@ export function LinkStatsPanel({ linkId }: { linkId: string }) {
       <div className="px-5 py-4 border-b border-gray-50 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-gray-900">Statistiques</h3>
         <div className="flex items-center gap-2">
-          <PeriodTabs value={days} onChange={setDays} />
+          <PeriodTabs value={days} options={STATS_PERIODS} onChange={setDays} />
           <CsvButton linkId={linkId} days={days} />
         </div>
       </div>
@@ -194,7 +130,7 @@ export function LinksOverviewPanel() {
           <p className="text-xs text-gray-400 mt-0.5">Tous les liens, robots et aperçus exclus.</p>
         </div>
         <div className="flex items-center gap-2">
-          <PeriodTabs value={days} onChange={setDays} />
+          <PeriodTabs value={days} options={STATS_PERIODS} onChange={setDays} />
           <CsvButton linkId={null} days={days} />
         </div>
       </div>
