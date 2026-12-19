@@ -1,0 +1,175 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { Listing } from '@/lib/types/listings';
+
+// Pages « Fiches non partenaires » : liste (onglets, filtre de la cloche `?filtre=notes`,
+// classement d'audience), fiche (lecture seule hors `listed`, retrait avec code TOTP).
+
+const listingsHook = jest.fn();
+const listingHook = jest.fn();
+const staleHook = jest.fn();
+const rankingHook = jest.fn();
+const delist = jest.fn();
+const push = jest.fn();
+let searchParams = new URLSearchParams();
+
+jest.mock('next/navigation', () => ({
+  useSearchParams: () => searchParams,
+  usePathname: () => '/listings',
+  useRouter: () => ({ push, replace: jest.fn() }),
+}));
+jest.mock('next/link', () => ({
+  __esModule: true,
+  default: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => (
+    <a href={href} className={className}>{children}</a>
+  ),
+}));
+jest.mock('@/lib/supabase/client', () => ({ getClientEnvironment: () => 'staging', createClient: jest.fn() }));
+jest.mock('@/lib/listings/uploadListingFile', () => ({ uploadListingFile: jest.fn(), LISTING_FILE_BUCKETS: {} }));
+jest.mock('@/components/listings/ListingAudiencePanel', () => ({
+  ListingAudiencePanel: ({ canShareLink }: { canShareLink: boolean }) => <div>Audience (lien : {String(canShareLink)})</div>,
+}));
+jest.mock('@/lib/hooks/useListings', () => ({
+  useListings: (...args: unknown[]) => listingsHook(...args),
+  useListing: (...args: unknown[]) => listingHook(...args),
+  useStaleListingRatings: () => staleHook(),
+  useAudienceRanking: (...args: unknown[]) => rankingHook(...args),
+  useSaveListing: () => ({ mutateAsync: jest.fn() }),
+  useDelistListing: () => ({ mutateAsync: delist }),
+  useReleaseClaimedListing: () => ({ mutateAsync: jest.fn() }),
+}));
+
+import ListingsPage from '@/app/listings/page';
+import ListingDetailPage from '@/app/listings/[id]/page';
+
+const RID = '11111111-2222-4333-8444-555555555555';
+const OTHER = '22222222-2222-4333-8444-555555555555';
+
+function listing(over: Partial<Listing> = {}): Listing {
+  return {
+    id: RID, name: 'Le Petit Bouchon', slug: 'le-petit-bouchon', address: '12 Rue du Gros Horloge 76000 Rouen',
+    latitude: 49.44, longitude: 1.09, phone_number: '+33235000001', email: null, website_url: null,
+    instagram_url: null, facebook_url: null, social_media: null, google_maps_url: null, menu_url: null,
+    menu_file_path: null, main_photo_url: null, photo_urls: [], cuisine_types: [], establishment_type: 'restaurant',
+    district: 'Vieux-Marché', opening_hours: null, external_ratings: [], listing_ref: 'R-1', listing_source: 'manuel',
+    approval_status: 'listed', listed_at: null, delisted_at: null, has_theresto_menu: false, ...over,
+  };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  searchParams = new URLSearchParams();
+  listingsHook.mockReturnValue({ data: [], isPending: false, error: null });
+  staleHook.mockReturnValue({ data: [], isPending: false, error: null });
+  rankingHook.mockReturnValue({ data: [], isPending: false, error: null });
+});
+
+describe('liste des fiches', () => {
+  it('onglets de statut, colonnes carte et notes, ouverture de la fiche', () => {
+    listingsHook.mockReturnValue({
+      data: [
+        listing({ has_theresto_menu: true, external_ratings: [{ source: 'google', rating: 4, count: 3, url: 'https://maps.app.goo.gl/x', captured_at: '2020-01-01' }] }),
+        listing({ id: OTHER, name: 'Chez Lise', menu_url: 'https://chezlise.fr/carte', listing_source: 'csv' }),
+      ],
+      isPending: false,
+      error: null,
+    });
+    render(<ListingsPage />);
+    expect(listingsHook).toHaveBeenLastCalledWith('listed', '');
+    expect(screen.getByText('TheResto')).toBeInTheDocument();
+    expect(screen.getByText('Lien')).toBeInTheDocument();
+    expect(screen.getAllByText('02 35 00 00 01')).toHaveLength(2);
+    expect(screen.getByTitle('Relevé de plus de 6 mois')).toHaveClass('text-orange-600');
+    expect(screen.getByRole('link', { name: /Importer un CSV/ })).toHaveAttribute('href', '/listings/import');
+    expect(screen.getByRole('link', { name: /Nouvelle fiche/ })).toHaveAttribute('href', '/listings/new');
+    fireEvent.click(screen.getByText('Chez Lise'));
+    expect(push).toHaveBeenCalledWith(`/listings/${OTHER}`);
+    fireEvent.click(screen.getByRole('tab', { name: 'Retirées' }));
+    expect(listingsHook).toHaveBeenLastCalledWith('delisted', '');
+  });
+
+  it('recherche par nom transmise après une courte pause', () => {
+    jest.useFakeTimers();
+    try {
+      render(<ListingsPage />);
+      fireEvent.change(screen.getByLabelText('Rechercher par nom'), { target: { value: ' bouchon ' } });
+      act(() => { jest.advanceTimersByTime(350); });
+      expect(listingsHook).toHaveBeenLastCalledWith('listed', 'bouchon');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('?filtre=notes : seulement les fiches de listing_ratings_stale', () => {
+    searchParams = new URLSearchParams('filtre=notes');
+    listingsHook.mockReturnValue({ data: [listing(), listing({ id: OTHER, name: 'Chez Lise' })], isPending: false, error: null });
+    staleHook.mockReturnValue({ data: [{ restaurant_id: OTHER, name: 'Chez Lise', oldest_captured_at: '2025-01-01', ratings: [] }], isPending: false, error: null });
+    render(<ListingsPage />);
+    expect(screen.getByText('Chez Lise')).toBeInTheDocument();
+    expect(screen.queryByText('Le Petit Bouchon')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voir toutes les fiches' })).toHaveAttribute('href', '/listings');
+  });
+
+  it('onglet Audience : classement par période', () => {
+    rankingHook.mockReturnValue({
+      data: [{ restaurant_id: RID, name: 'Le Petit Bouchon', district: null, views: 1234, impressions: 10, calls: 2, menu: 1 }],
+      isPending: false,
+      error: null,
+    });
+    render(<ListingsPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Audience' }));
+    expect(rankingHook).toHaveBeenLastCalledWith(30);
+    expect(screen.getByText(/1\s234/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '365 jours' }));
+    expect(rankingHook).toHaveBeenLastCalledWith(365);
+  });
+});
+
+describe('fiche', () => {
+  const page = () => render(<ListingDetailPage params={Promise.resolve({ id: RID })} />);
+
+  it('fiche en ligne : lien vers l’App, formulaire modifiable, retrait avec code TOTP', async () => {
+    listingHook.mockReturnValue({ data: { listing: listing(), claims: [] }, isPending: false, error: null, dataUpdatedAt: 1 });
+    delist.mockResolvedValue(null);
+    await act(async () => { page(); });
+    expect(await screen.findByRole('link', { name: /Voir dans l’App/ }))
+      .toHaveAttribute('href', 'https://staging.theresto-client.pages.dev/r/le-petit-bouchon');
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
+    expect(screen.getByText('Audience (lien : true)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Retirer la fiche/ }));
+    fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
+    const buttons = screen.getAllByRole('button', { name: 'Retirer la fiche' });
+    await act(async () => { fireEvent.click(buttons[buttons.length - 1]); });
+    await waitFor(() => expect(delist).toHaveBeenCalledWith({ id: RID, totpCode: '123456' }));
+  });
+
+  it('fiche réclamée : lecture seule, « Rendre à la liste », demandes rattachées', async () => {
+    listingHook.mockReturnValue({
+      data: {
+        listing: listing({ approval_status: 'pending_admin_review' }),
+        claims: [{ id: 'q1', status: 'invited', created_at: '2026-12-01T10:00:00Z', restaurant_name: 'Le Petit Bouchon', city: 'Rouen' }],
+      },
+      isPending: false, error: null, dataUpdatedAt: 1,
+    });
+    await act(async () => { page(); });
+    expect(await screen.findByText(/Cette fiche n’est plus modifiable/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enregistrer' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Nom')).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Rendre à la liste/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Retirer la fiche/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Invitée')).toBeInTheDocument();
+    expect(screen.getByText('Rouen')).toBeInTheDocument();
+    expect(screen.getByText('Audience (lien : false)')).toBeInTheDocument();
+  });
+
+  it('fiche retirée : ni App ni audience', async () => {
+    listingHook.mockReturnValue({
+      data: { listing: listing({ approval_status: 'delisted', delisted_at: '2026-12-01T10:00:00Z' }), claims: [] },
+      isPending: false, error: null, dataUpdatedAt: 1,
+    });
+    await act(async () => { page(); });
+    expect(await screen.findByText('Retirée')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Voir dans l’App/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Audience/)).not.toBeInTheDocument();
+  });
+});

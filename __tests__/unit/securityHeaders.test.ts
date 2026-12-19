@@ -25,6 +25,13 @@ describe('en-têtes de sécurité (RGPD lot 7)', () => {
     expect(csp).toContain("img-src 'self' data: blob: https://prod.supabase.co https://stg.supabase.co;");
   });
 
+  it('Géoplateforme de l’IGN en connect-src seulement (suggestions d’adresse des fiches)', () => {
+    const csp = buildContentSecurityPolicy({ nonce: 'abc', connect, isDev: false });
+    expect(csp).toMatch(/connect-src [^;]*https:\/\/data\.geopf\.fr/);
+    expect(csp).not.toMatch(/img-src [^;]*geopf/);
+    expect(csp).not.toMatch(/script-src [^;]*geopf/);
+  });
+
   it('unsafe-eval seulement en développement (rechargement React)', () => {
     expect(buildContentSecurityPolicy({ nonce: 'n', connect, isDev: true })).toContain("'unsafe-eval'");
   });

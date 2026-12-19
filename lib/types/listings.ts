@@ -22,6 +22,8 @@ export interface Listing {
   opening_hours: Record<string, OpeningDay> | null;
   external_ratings: ExternalRating[]; listing_ref: string | null; listing_source: 'csv' | 'manuel' | null;
   approval_status: ListingStatus; listed_at: string | null; delisted_at: string | null;
+  /** Carte TheResto active (lue par l'action, embarquement `menus`) : prioritaire sur le fichier et le lien dans l'App. */
+  has_theresto_menu: boolean;
 }
 
 /**

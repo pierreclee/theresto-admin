@@ -240,10 +240,13 @@ describe('carte, audience, retraits', () => {
 
 describe('lectures journalisées par theresto-admin', () => {
   it('listListingsAction : journal puis lecture', async () => {
-    tables.restaurants = { data: [{ id: RID }], error: null };
-    expect(await listListingsAction({ status: 'pending', search: '50%_off' })).toEqual({ ok: true, data: [{ id: RID }] });
+    tables.restaurants = { data: [{ id: RID, menus: [{ is_active: false }, { is_active: true }] }, { id: PID, menus: [] }], error: null };
+    expect(await listListingsAction({ status: 'pending', search: '50%_off' })).toEqual({
+      ok: true, data: [{ id: RID, has_theresto_menu: true }, { id: PID, has_theresto_menu: false }],
+    });
     expect(logged()).toEqual([expect.objectContaining({ action: 'list_listings', target_type: 'restaurant', details: { status: 'pending' } })]);
     const calls = queries[0].slice(1) as unknown[][];
+    expect(String((calls[0] as unknown[])[1])).toContain('menus(is_active)');
     expect(calls).toContainEqual(['in', 'approval_status', ['pending', 'pending_admin_review', 'rejected']]);
     expect(calls).toContainEqual(['ilike', 'name', '%50\\%\\_off%']);
   });
@@ -257,7 +260,9 @@ describe('lectures journalisées par theresto-admin', () => {
   it('getListingAction : journal, fiche et demandes rattachées', async () => {
     tables.restaurants = { data: { id: RID, name: 'Le Petit Bouchon' }, error: null };
     rpc.mockResolvedValue({ data: [{ id: 'q1' }], error: null });
-    expect(await getListingAction(RID)).toEqual({ ok: true, data: { listing: { id: RID, name: 'Le Petit Bouchon' }, claims: [{ id: 'q1' }] } });
+    expect(await getListingAction(RID)).toEqual({
+      ok: true, data: { listing: { id: RID, name: 'Le Petit Bouchon', has_theresto_menu: false }, claims: [{ id: 'q1' }] },
+    });
     expect(rpc).toHaveBeenCalledWith('admin_listing_claims', { p_restaurant: RID });
     expect(logged()).toEqual([expect.objectContaining({ action: 'view_listing', target_id: RID })]);
   });

@@ -22,7 +22,15 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const LISTING_COLUMNS = 'id, name, slug, address, latitude, longitude, phone_number, email, website_url, instagram_url, '
   + 'facebook_url, social_media, google_maps_url, menu_url, menu_file_path, main_photo_url, photo_urls, cuisine_types, '
   + 'establishment_type, district, opening_hours, external_ratings, listing_ref, listing_source, approval_status, '
-  + 'listed_at, delisted_at';
+  + 'listed_at, delisted_at, menus(is_active)';
+
+type ListingRow = Omit<Listing, 'has_theresto_menu'> & { menus?: { is_active?: boolean }[] | null };
+
+/** Ligne lue → fiche : `menus` (cartes TheResto) réduit à « une carte active » (bouton Menu de l'App). */
+function toListing(row: ListingRow): Listing {
+  const { menus, ...rest } = row;
+  return { ...rest, has_theresto_menu: Array.isArray(menus) && menus.some((m) => m?.is_active === true) };
+}
 const AUDIENCE_DAYS: readonly number[] = [30, 90, 365];
 const REMOVAL_STATUSES: readonly string[] = ['pending', 'removed', 'declined', 'all'];
 /** Fiches réclamées par l'onboarding, en cours de validation (publiées comme une fiche). */
@@ -86,7 +94,7 @@ export async function listListingsAction(filter: { status: 'listed' | 'delisted'
   if (search) q = q.ilike('name', `%${search.replace(/[%_\\]/g, '\\$&')}%`);
   const { data, error } = await q;
   if (error) return dbFailure('listListingsAction', error);
-  return { ok: true, data: (data ?? []) as unknown as Listing[] };
+  return { ok: true, data: ((data ?? []) as unknown as ListingRow[]).map(toListing) };
 }
 
 /** Fiche et demandes d'espace rattachées (admin_listing_claims, sans journal en base : journalisée ici). */
@@ -99,7 +107,7 @@ export async function getListingAction(id: string): Promise<ActionResult<{ listi
   if (error || !data) return dbFailure('getListingAction', error ?? { code: 'PT404' });
   const { data: claims, error: claimsError } = await db.rpc('admin_listing_claims', { p_restaurant: id });
   if (claimsError) return dbFailure('getListingAction', claimsError);
-  return { ok: true, data: { listing: data as unknown as Listing, claims: (claims ?? []) as ListingClaim[] } };
+  return { ok: true, data: { listing: toListing(data as unknown as ListingRow), claims: (claims ?? []) as ListingClaim[] } };
 }
 
 /** Création (sans id) ou modification d'une fiche `listed` ; rend l'id. */
