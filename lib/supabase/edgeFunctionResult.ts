@@ -1,9 +1,13 @@
-import { FunctionsHttpError } from '@supabase/supabase-js';
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import { ADMIN_LOG_FAILED_MESSAGE, EDGE_AUDIT_LOG_UNAVAILABLE } from '@/lib/audit/messages';
 
 // Réponse d'une Edge Function ({ data } ou { error: { code, message, details? } }) en résultat
 // typé, commun aux appels du serveur (invokeEdgeFunction) et du navigateur
 // (invokeEdgeFunctionFromBrowser). Les erreurs sont renvoyées, jamais levées.
+
+/** Panne réseau (fonction injoignable, relais Supabase en erreur) : message lisible, jamais le texte anglais du client. */
+export const EDGE_FUNCTION_UNREACHABLE_MESSAGE =
+  'Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.';
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; code?: string; error: string };
 
@@ -13,6 +17,9 @@ export type EdgeFunctionResult<T> =
   | { ok: false; code?: string; error: string; details?: Record<string, unknown> };
 
 export async function edgeFunctionResult<T>(data: unknown, error: unknown): Promise<EdgeFunctionResult<T>> {
+  if (error instanceof FunctionsFetchError || error instanceof FunctionsRelayError) {
+    return { ok: false, code: 'unavailable', error: EDGE_FUNCTION_UNREACHABLE_MESSAGE };
+  }
   if (error) {
     let message = error instanceof Error ? error.message : String(error);
     let code: string | undefined;

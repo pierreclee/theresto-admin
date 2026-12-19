@@ -7,7 +7,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { FunctionsHttpError } from '@supabase/supabase-js';
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 
 const invoke = jest.fn();
 jest.mock('@/lib/supabase/client', () => ({ createClient: () => ({ functions: { invoke } }) }));
@@ -109,6 +109,18 @@ describe('appels de listing-import', () => {
     await expect(analyzeListingImport('csv')).resolves.toEqual({
       ok: false, code: 'audit-log-failed', error: ADMIN_LOG_FAILED_MESSAGE,
     });
+  });
+
+  it('panne réseau ou relais en erreur : message français', async () => {
+    const expected = {
+      ok: false, code: 'unavailable', error: 'Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.',
+    };
+    invoke.mockResolvedValueOnce({ data: null, error: new FunctionsFetchError(new TypeError('Failed to fetch')) });
+    await expect(analyzeListingImport('csv')).resolves.toEqual(expected);
+    invoke.mockResolvedValueOnce({ data: null, error: new FunctionsRelayError({}) });
+    await expect(analyzeListingImport('csv')).resolves.toEqual(expected);
+    invoke.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(applyListingImport('csv', {})).resolves.toEqual(expected);
   });
 
   it('fichier trop lourd (octets UTF-8) refusé avant l’appel', async () => {

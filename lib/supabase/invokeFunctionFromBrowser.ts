@@ -1,7 +1,9 @@
 'use client';
 
 import { createClient } from '@/lib/supabase/client';
-import { edgeFunctionResult, type EdgeFunctionResult } from '@/lib/supabase/edgeFunctionResult';
+import {
+  EDGE_FUNCTION_UNREACHABLE_MESSAGE, edgeFunctionResult, type EdgeFunctionResult,
+} from '@/lib/supabase/edgeFunctionResult';
 
 /**
  * Appel d'une Edge Function depuis le navigateur, avec la session de l'admin (jeton relu par
@@ -16,7 +18,8 @@ export async function invokeEdgeFunctionFromBrowser<T>(
   try {
     const { data, error } = await createClient().functions.invoke(name, { body });
     return edgeFunctionResult<T>(data, error);
-  } catch (e) {
-    return { ok: false, code: 'internal', error: e instanceof Error ? e.message : 'Appel impossible. Réessayez.' };
+  } catch {
+    // fetch qui lève (réseau coupé, requête bloquée) : même repli qu'une panne réseau.
+    return { ok: false, code: 'unavailable', error: EDGE_FUNCTION_UNREACHABLE_MESSAGE };
   }
 }

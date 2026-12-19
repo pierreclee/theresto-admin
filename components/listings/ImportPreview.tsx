@@ -36,6 +36,8 @@ function positionLabel(row: ImportRow): string {
   if (typeof row.latitude === 'number' && typeof row.longitude === 'number') return 'Position trouvée';
   // Ref déjà connue sans coordonnées dans le fichier : la fiche garde sa position.
   if (row.action === 'update') return 'Position actuelle gardée';
+  // Ligne bloquée ou invalide : pas importée, sa position importe peu.
+  if (row.action === 'blocked' || row.action === 'invalid') return '—';
   return 'Position introuvable';
 }
 

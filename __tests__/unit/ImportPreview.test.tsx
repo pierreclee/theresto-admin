@@ -23,6 +23,8 @@ it('annonce le nombre de fiches importables et affiche les erreurs', () => {
   expect(screen.getByText('Téléphone invalide')).toBeInTheDocument();
   expect(screen.getByText('position approximative, vérifiez sur la carte')).toBeInTheDocument();
   expect(screen.getByText('Position trouvée')).toBeInTheDocument();
+  // Ligne invalide : « — », jamais « Position introuvable ».
+  expect(screen.queryByText('Position introuvable')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Importer 1 fiche' }));
   expect(onImport).toHaveBeenCalledTimes(1);
 });
