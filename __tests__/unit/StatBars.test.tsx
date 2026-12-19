@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { DailyBars, PeriodTabs, Shares } from '@/components/shared/StatBars';
 
 describe('PeriodTabs', () => {
-  it('30 et 90 jours par défaut (liens)', () => {
-    render(<PeriodTabs value={30} onChange={() => {}} />);
+  it('30 et 90 jours (liens)', () => {
+    render(<PeriodTabs value={30} options={[30, 90] as const} onChange={() => {}} />);
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['30 jours', '90 jours']);
     expect(screen.getByRole('tab', { name: '30 jours' })).toHaveAttribute('aria-selected', 'true');
   });
@@ -50,6 +50,11 @@ describe('DailyBars', () => {
 });
 
 describe('Shares', () => {
+  it('libellé vide par défaut', () => {
+    render(<Shares title="Origine" entries={[]} total={0} />);
+    expect(screen.getByText('Aucune donnée.')).toBeInTheDocument();
+  });
+
   it('libellé vide configurable', () => {
     render(<Shares title="Origine" entries={[]} total={0} emptyLabel="Aucune visite." />);
     expect(screen.getByText('Aucune visite.')).toBeInTheDocument();

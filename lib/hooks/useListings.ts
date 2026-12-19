@@ -57,14 +57,12 @@ async function settle<T>(promise: Promise<ActionOutcome<T>>, fallback: string, c
 // `unauthenticated` (aucune relance automatique, comme la modération).
 const read = <T,>(promise: Promise<ActionOutcome<T>>) => settle(promise, READ_FALLBACK, 'unauthenticated');
 
-/** Code TOTP vérifié d'abord quand il est fourni (actions qui exigent un second facteur de moins de 5 min). */
-async function withTotp<T>(totpCode: string | undefined, run: () => Promise<ActionOutcome<T>>): Promise<T> {
-  if (totpCode !== undefined) {
-    try {
-      await verifyTotpCode(totpCode);
-    } catch (e) {
-      throw new ActionError(e instanceof Error ? e.message : 'Code de vérification invalide', 'totp-invalid');
-    }
+/** Code TOTP saisi (TotpCodeField) vérifié d'abord : actions qui exigent un second facteur de moins de 5 min. */
+async function withTotp<T>(totpCode: string, run: () => Promise<ActionOutcome<T>>): Promise<T> {
+  try {
+    await verifyTotpCode(totpCode);
+  } catch (e) {
+    throw new ActionError(e instanceof Error ? e.message : 'Code de vérification invalide', 'totp-invalid');
   }
   return settle(run(), WRITE_FALLBACK);
 }
@@ -136,12 +134,19 @@ export function useStaleListingRatings() {
   });
 }
 
-/** Mutation qui relit toutes les lectures des fiches après une écriture réussie. */
+/** Lectures relues après une écriture : jamais l'audience ni le classement (une ligne de journal par lecture). */
+const REFRESHED_AFTER_WRITE = new Set(['list', 'one', 'removals', 'staleRatings']);
+
+export function isRefreshedAfterWrite(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === listingKeys.all[0] && REFRESHED_AFTER_WRITE.has(queryKey[1] as string);
+}
+
+/** Mutation qui relit la liste, les fiches, les retraits et les notes anciennes après une écriture réussie. */
 function useListingsMutation<V, T>(run: (vars: V) => Promise<T>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: listingKeys.all }),
+    onSuccess: () => queryClient.invalidateQueries({ predicate: (q) => isRefreshedAfterWrite(q.queryKey) }),
   });
 }
 
@@ -151,17 +156,17 @@ export const useSaveListing = () =>
 
 /** Retrait de la fiche (second facteur de moins de 5 min). */
 export const useDelistListing = () =>
-  useListingsMutation(({ id, totpCode }: { id: string; totpCode?: string }) =>
+  useListingsMutation(({ id, totpCode }: { id: string; totpCode: string }) =>
     withTotp(totpCode, () => delistListingAction(id)));
 
 /** Fusion dans un restaurant partenaire approuvé (second facteur de moins de 5 min). */
 export const useMergeListing = () =>
-  useListingsMutation(({ listingId, targetId, totpCode }: { listingId: string; targetId: string; totpCode?: string }) =>
+  useListingsMutation(({ listingId, targetId, totpCode }: { listingId: string; targetId: string; totpCode: string }) =>
     withTotp(totpCode, () => mergeListingAction(listingId, targetId)));
 
 /** Fiche réclamée jamais approuvée rendue à la liste (second facteur de moins de 5 min). */
 export const useReleaseClaimedListing = () =>
-  useListingsMutation(({ id, totpCode }: { id: string; totpCode?: string }) =>
+  useListingsMutation(({ id, totpCode }: { id: string; totpCode: string }) =>
     withTotp(totpCode, () => releaseClaimedListingAction(id)));
 
 /** Carte relue enregistrée ; rend `{ menuId }`. */
@@ -178,12 +183,12 @@ export const useDeleteListingMenu = () =>
 export const useDecideRemoval = () =>
   useListingsMutation((
     { requestId, decision, reason, totpCode }:
-    { requestId: string; decision: 'removed' | 'declined'; reason?: string; totpCode?: string },
+    { requestId: string; decision: 'removed' | 'declined'; reason?: string; totpCode: string },
   ) => withTotp(totpCode, () => decideListingRemovalAction(requestId, decision, reason)));
 
 /** Lien signé de 30 jours vers la page d'audience du Hub (second facteur de moins de 5 min) ; rien à relire. */
 export function useCreateAudienceLink() {
   return useMutation({
-    mutationFn: ({ id, totpCode }: { id: string; totpCode?: string }) => withTotp(totpCode, () => createAudienceLinkAction(id)),
+    mutationFn: ({ id, totpCode }: { id: string; totpCode: string }) => withTotp(totpCode, () => createAudienceLinkAction(id)),
   });
 }

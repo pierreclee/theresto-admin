@@ -5,18 +5,27 @@ import {
   createAudienceLinkAction,
   decideListingRemovalAction,
   delistListingAction,
+  getListingAction,
   listingAudienceAction,
+  listingAudienceRankingAction,
+  listListingRemovalsAction,
   listListingsAction,
+  mergeListingAction,
   saveListingAction,
 } from '@/lib/actions/listings';
 import {
   isMfaRequiredError,
+  isRefreshedAfterWrite,
   listingKeys,
   useCreateAudienceLink,
   useDecideRemoval,
+  useAudienceRanking,
   useDelistListing,
+  useListing,
   useListingAudience,
+  useListingRemovals,
   useListings,
+  useMergeListing,
   useSaveListing,
 } from '@/lib/hooks/useListings';
 import { verifyTotpCode } from '@/lib/auth/verifyTotp';
@@ -74,17 +83,49 @@ it('exception de l’action : message de repli', async () => {
   expect(listingAudienceAction).toHaveBeenCalledTimes(1);
 });
 
-it('enregistrement : relit les fiches', async () => {
-  const client = newClient();
-  const invalidate = jest.spyOn(client, 'invalidateQueries');
+it('enregistrement : rend l’id', async () => {
   (saveListingAction as jest.Mock).mockResolvedValue({ ok: true, data: { id: ID } });
-  const { result } = renderHook(() => useSaveListing(), { wrapper: wrapperWith(client) });
+  const { result } = renderHook(() => useSaveListing(), { wrapper: wrapperWith(newClient()) });
   const input = { name: 'Chez Paul' } as ListingInput;
   await act(async () => {
     await expect(result.current.mutateAsync(input)).resolves.toEqual({ id: ID });
   });
   expect(saveListingAction).toHaveBeenCalledWith(input);
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: listingKeys.all });
+});
+
+it.each([
+  ['fusion', () => useMergeListing(), { listingId: ID, targetId: 'bbbbbbbb-2222-4333-8444-555555555555', totpCode: '123456' }],
+  ['retrait', () => useDelistListing(), { id: ID, totpCode: '123456' }],
+] as const)('%s : liste, fiche et retraits relus, jamais l’audience ni le classement', async (_label, useWrite, vars) => {
+  (listListingsAction as jest.Mock).mockResolvedValue({ ok: true, data: [] });
+  (getListingAction as jest.Mock).mockResolvedValue({ ok: true, data: { listing: {}, claims: [] } });
+  (listListingRemovalsAction as jest.Mock).mockResolvedValue({ ok: true, data: [] });
+  (listingAudienceAction as jest.Mock).mockResolvedValue({ ok: true, data: {} });
+  (listingAudienceRankingAction as jest.Mock).mockResolvedValue({ ok: true, data: [] });
+  (mergeListingAction as jest.Mock).mockResolvedValue({ ok: true, data: null });
+  (delistListingAction as jest.Mock).mockResolvedValue({ ok: true, data: null });
+  const { result } = renderHook(() => ({
+    list: useListings('all', ''),
+    one: useListing(ID),
+    removals: useListingRemovals('pending'),
+    audience: useListingAudience(ID, 30),
+    ranking: useAudienceRanking(30),
+    write: useWrite(),
+  }), { wrapper: wrapperWith(newClient()) });
+  await waitFor(() => {
+    expect(result.current.list.isSuccess && result.current.one.isSuccess && result.current.removals.isSuccess).toBe(true);
+    expect(result.current.audience.isSuccess && result.current.ranking.isSuccess).toBe(true);
+  });
+  await act(async () => {
+    await (result.current.write.mutateAsync as (v: unknown) => Promise<unknown>)(vars);
+  });
+  await waitFor(() => {
+    expect(listListingsAction).toHaveBeenCalledTimes(2);
+    expect(getListingAction).toHaveBeenCalledTimes(2);
+    expect(listListingRemovalsAction).toHaveBeenCalledTimes(2);
+  });
+  expect(listingAudienceAction).toHaveBeenCalledTimes(1);
+  expect(listingAudienceRankingAction).toHaveBeenCalledTimes(1);
 });
 
 it('retrait : code TOTP vérifié avant l’action', async () => {
@@ -110,14 +151,15 @@ it('code TOTP refusé : action jamais appelée, saisie à rouvrir', async () => 
 });
 
 it('second facteur expiré côté serveur : reconnu', async () => {
+  (verifyTotpCode as jest.Mock).mockResolvedValue(undefined);
   (decideListingRemovalAction as jest.Mock).mockResolvedValue({ ok: false, code: 'mfa-required', error: 'Vérification expirée.' });
   const { result } = renderHook(() => useDecideRemoval(), { wrapper: wrapperWith(newClient()) });
   let error: unknown;
   await act(async () => {
-    error = await result.current.mutateAsync({ requestId: ID, decision: 'declined', reason: 'Fiche exacte.' }).catch((e) => e);
+    error = await result.current.mutateAsync({ requestId: ID, decision: 'declined', reason: 'Fiche exacte.', totpCode: '123456' }).catch((e) => e);
   });
   expect(decideListingRemovalAction).toHaveBeenCalledWith(ID, 'declined', 'Fiche exacte.');
-  expect(verifyTotpCode).not.toHaveBeenCalled();
+  expect(verifyTotpCode).toHaveBeenCalledWith('123456');
   expect(isMfaRequiredError(error)).toBe(true);
   expect(isMfaRequiredError(new ActionError('Autre', 'invalid'))).toBe(false);
 });
@@ -125,10 +167,21 @@ it('second facteur expiré côté serveur : reconnu', async () => {
 it('lien d’audience : rendu sans relecture', async () => {
   const client = newClient();
   const invalidate = jest.spyOn(client, 'invalidateQueries');
+  (verifyTotpCode as jest.Mock).mockResolvedValue(undefined);
   (createAudienceLinkAction as jest.Mock).mockResolvedValue({ ok: true, data: { url: 'https://hub/audience/x', expiresAt: '2027-01-18' } });
   const { result } = renderHook(() => useCreateAudienceLink(), { wrapper: wrapperWith(client) });
   await act(async () => {
-    await expect(result.current.mutateAsync({ id: ID })).resolves.toEqual({ url: 'https://hub/audience/x', expiresAt: '2027-01-18' });
+    await expect(result.current.mutateAsync({ id: ID, totpCode: '123456' })).resolves.toEqual({ url: 'https://hub/audience/x', expiresAt: '2027-01-18' });
   });
   expect(invalidate).not.toHaveBeenCalled();
+});
+
+it('relu après une écriture : par préfixe de clé', () => {
+  expect(isRefreshedAfterWrite(listingKeys.list('all', ''))).toBe(true);
+  expect(isRefreshedAfterWrite(listingKeys.one(ID))).toBe(true);
+  expect(isRefreshedAfterWrite(listingKeys.removals('all'))).toBe(true);
+  expect(isRefreshedAfterWrite(listingKeys.staleRatings)).toBe(true);
+  expect(isRefreshedAfterWrite(listingKeys.audience(ID, 30))).toBe(false);
+  expect(isRefreshedAfterWrite(listingKeys.ranking(90))).toBe(false);
+  expect(isRefreshedAfterWrite(['shortLinks', 'list'])).toBe(false);
 });

@@ -7,18 +7,15 @@
 const nf = new Intl.NumberFormat('fr-FR');
 const pct = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
 
-/** Périodes des liens courts, choix par défaut des onglets. */
-const DEFAULT_PERIODS = [30, 90] as const;
-
-/** Onglets de période en jours ; `options` : 30 et 90 par défaut (liens), 365 en plus pour l'audience. */
+/** Onglets de période en jours (liens : 30 et 90 ; audience : 30, 90 et 365). */
 export function PeriodTabs<P extends number>({
   value,
   onChange,
-  options = DEFAULT_PERIODS as unknown as readonly P[],
+  options,
 }: {
   value: P;
   onChange: (p: P) => void;
-  options?: readonly P[];
+  options: readonly P[];
 }) {
   return (
     <div role="tablist" aria-label="Période" className="flex gap-1">
@@ -50,7 +47,7 @@ export function Shares({
   entries,
   total,
   labelOf,
-  emptyLabel = 'Aucun scan.',
+  emptyLabel = 'Aucune donnée.',
 }: {
   title: string;
   entries: ShareEntry[];

@@ -101,12 +101,13 @@ export function LinkStatsPanel({ linkId }: { linkId: string }) {
             <DailyBars byDay={data.stats.byDay} />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Shares
+                emptyLabel="Aucun scan."
                 title="Plateformes"
                 entries={data.stats.byPlatform.map((p) => ({ key: p.platform, hits: p.hits })).filter((e) => e.hits > 0)}
                 total={data.stats.totalHits}
                 labelOf={(k) => PLATFORM_LABELS[k as keyof typeof PLATFORM_LABELS] ?? k}
               />
-              <Shares title="Pays" entries={data.stats.byCountry} total={data.stats.totalHits} labelOf={(k) => (k === '--' ? 'Inconnu' : k)} />
+              <Shares emptyLabel="Aucun scan." title="Pays" entries={data.stats.byCountry} total={data.stats.totalHits} labelOf={(k) => (k === '--' ? 'Inconnu' : k)} />
             </div>
             {data.truncated && <p className="text-xs text-amber-700">Lecture partielle : trop de lignes sur la période.</p>}
           </>
@@ -148,9 +149,9 @@ export function LinksOverviewPanel() {
               {' '}· {nf.format(data.overview.totalBotHits)} robots exclus
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <Shares title="Persona" entries={data.overview.byPersona} total={data.overview.totalHits - data.overview.unknownHits} labelOf={none} />
-              <Shares title="Ville" entries={data.overview.byVille} total={data.overview.totalHits - data.overview.unknownHits} labelOf={none} />
-              <Shares title="Campagne" entries={data.overview.byCampaign} total={data.overview.totalHits - data.overview.unknownHits} labelOf={none} />
+              <Shares emptyLabel="Aucun scan." title="Persona" entries={data.overview.byPersona} total={data.overview.totalHits - data.overview.unknownHits} labelOf={none} />
+              <Shares emptyLabel="Aucun scan." title="Ville" entries={data.overview.byVille} total={data.overview.totalHits - data.overview.unknownHits} labelOf={none} />
+              <Shares emptyLabel="Aucun scan." title="Campagne" entries={data.overview.byCampaign} total={data.overview.totalHits - data.overview.unknownHits} labelOf={none} />
             </div>
             {data.truncated && <p className="text-xs text-amber-700">Lecture partielle : trop de lignes sur la période.</p>}
           </>
