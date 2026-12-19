@@ -19,6 +19,14 @@ export const CLAIM_STATUS_LABELS: Record<string, string> = {
   pending: 'En attente', invited: 'Invitée', declined: 'Refusée',
 };
 
+/** Motif d'une demande de retrait (listing_removal_requests.reason). */
+export const REMOVAL_REASON_LABELS: Record<'owner_request' | 'closed' | 'wrong_information' | 'other', string> = {
+  owner_request: 'Demande du responsable',
+  closed: 'Restaurant fermé',
+  wrong_information: 'Informations erronées',
+  other: 'Autre',
+};
+
 /** Fiche visible dans l'App (listée, ou réclamée et pas encore approuvée). */
 export function isPublicListing(status: ListingStatus): boolean {
   return status === 'listed' || CLAIMED_STATUSES.includes(status);

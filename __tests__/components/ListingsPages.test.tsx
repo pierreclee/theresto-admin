@@ -100,6 +100,13 @@ describe('liste des fiches', () => {
     expect(listingsHook).toHaveBeenLastCalledWith('delisted', '');
   });
 
+  it('lien « Demandes de retrait » avec le nombre en attente', () => {
+    removalsHook.mockReturnValue({ data: [{ id: 'a' }, { id: 'b' }], isPending: false, error: null });
+    render(<ListingsPage />);
+    expect(removalsHook).toHaveBeenCalledWith('pending');
+    expect(screen.getByRole('link', { name: /Demandes de retrait \(2\)/ })).toHaveAttribute('href', '/listings/removals');
+  });
+
   it('recherche par nom transmise après une courte pause', () => {
     jest.useFakeTimers();
     try {
