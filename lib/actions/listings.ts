@@ -146,6 +146,31 @@ export async function mergeListingAction(listingId: string, targetId: string): P
     : { ok: true, data: null };
 }
 
+/** Restaurant partenaire proposé comme cible d'une fusion. */
+export interface PartnerRestaurant { id: string; name: string; address: string | null; slug: string | null }
+
+/**
+ * Restaurants partenaires cibles possibles d'une fusion (mêmes conditions qu'admin_merge_listing :
+ * approuvés, hors clôture et démonstration), par nom, 20 au plus. Consultation journalisée
+ * (search_restaurants) sans le texte cherché, qui peut être un nom.
+ */
+export async function searchPartnerRestaurantsAction(query: string): Promise<ActionResult<PartnerRestaurant[]>> {
+  const admin = await requireAdmin();
+  const q = typeof query === 'string' ? query.trim().slice(0, 80) : '';
+  if (q.length < 2) return invalid('Saisissez au moins 2 caractères du nom.');
+  if (!(await logAdminAction(admin, {
+    action: 'search_restaurants', targetType: 'restaurant', details: { purpose: 'merge_listing' },
+  }))) {
+    return adminLogRefusal();
+  }
+  const db = await getAdminClient();
+  const { data, error } = await db.from('restaurants').select('id, name, address, slug')
+    .eq('approval_status', 'approved').is('closure_requested_at', null).eq('is_demo', false)
+    .ilike('name', `%${q.replace(/[%_\\]/g, '\\$&')}%`).order('name').limit(20);
+  if (error) return dbFailure('searchPartnerRestaurantsAction', error);
+  return { ok: true, data: (data ?? []) as PartnerRestaurant[] };
+}
+
 /** Rend à la liste une fiche réclamée jamais approuvée (vitrine remise depuis la copie, compte délié). */
 export async function releaseClaimedListingAction(id: string): Promise<ActionResult<null>> {
   const admin = await requireAdmin();

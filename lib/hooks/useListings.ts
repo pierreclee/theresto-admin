@@ -16,6 +16,7 @@ import {
   releaseClaimedListingAction,
   saveListingAction,
   saveListingMenuAction,
+  searchPartnerRestaurantsAction,
 } from '@/lib/actions/listings';
 import { ActionError, shouldRetryQuery, unwrapAction, type ActionOutcome } from '@/lib/api/actionResult';
 import { verifyTotpCode } from '@/lib/auth/verifyTotp';
@@ -38,6 +39,7 @@ export const listingKeys = {
   ranking: (days: AudienceDays) => ['listings', 'ranking', days] as const,
   removals: (status: ListingRemovalStatus | 'all') => ['listings', 'removals', status] as const,
   staleRatings: ['listings', 'staleRatings'] as const,
+  partners: (query: string) => ['listings', 'partners', query] as const,
 };
 
 const READ_FALLBACK = 'Impossible de charger les fiches. Rechargez la page.';
@@ -134,6 +136,24 @@ export function useStaleListingRatings() {
     queryFn: () => read(listStaleListingRatingsAction()),
     ...readOptions,
   });
+}
+
+/** Restaurants partenaires cibles d'une fusion (2 caractères au moins ; une ligne de journal par recherche). */
+export function usePartnerRestaurantSearch(query: string) {
+  const q = query.trim();
+  return useQuery({
+    queryKey: listingKeys.partners(q),
+    queryFn: () => read(searchPartnerRestaurantsAction(q)),
+    enabled: q.length >= 2,
+    ...readOptions,
+    staleTime: 60 * 1000,
+  });
+}
+
+/** Fiche relue (demandes rattachées comprises), ex. après une invitation liée. */
+export function useRefreshListing() {
+  const queryClient = useQueryClient();
+  return (id: string) => queryClient.invalidateQueries({ queryKey: listingKeys.one(id) });
 }
 
 /** Lectures relues après une écriture : jamais l'audience ni le classement (une ligne de journal par lecture). */

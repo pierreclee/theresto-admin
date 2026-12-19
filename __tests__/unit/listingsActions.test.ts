@@ -54,7 +54,7 @@ import {
   createAudienceLinkAction, decideListingRemovalAction, deleteListingMenuAction, delistListingAction, getListingAction,
   listingAudienceAction, listingAudienceRankingAction, listListingRemovalsAction, listListingsAction,
   listStaleListingRatingsAction, mergeListingAction, releaseClaimedListingAction, saveListingAction,
-  saveListingMenuAction, createListingUploadAction, confirmListingUploadAction,
+  saveListingMenuAction, createListingUploadAction, confirmListingUploadAction, searchPartnerRestaurantsAction,
 } from '@/lib/actions/listings';
 
 const RID = '11111111-2222-4333-8444-555555555555';
@@ -270,6 +270,35 @@ describe('lectures journalisées par theresto-admin', () => {
   it('getListingAction : fiche absente → not-found', async () => {
     tables.restaurants = { data: null, error: null };
     expect(await getListingAction(RID)).toMatchObject({ ok: false, code: 'not-found' });
+  });
+});
+
+describe('searchPartnerRestaurantsAction (fusion)', () => {
+  it('partenaires approuvés, hors clôture et démo, par nom échappé ; journal sans le texte cherché', async () => {
+    tables.restaurants = { data: [{ id: PID, name: 'Le Bouchon', address: '1 rue X', slug: 'le-bouchon' }], error: null };
+    expect(await searchPartnerRestaurantsAction(' 50%_Bou ')).toEqual({
+      ok: true, data: [{ id: PID, name: 'Le Bouchon', address: '1 rue X', slug: 'le-bouchon' }],
+    });
+    const calls = queries[0].slice(1) as unknown[][];
+    expect(calls).toContainEqual(['eq', 'approval_status', 'approved']);
+    expect(calls).toContainEqual(['is', 'closure_requested_at', null]);
+    expect(calls).toContainEqual(['eq', 'is_demo', false]);
+    expect(calls).toContainEqual(['ilike', 'name', '%50\\%\\_Bou%']);
+    expect(calls).toContainEqual(['limit', 20]);
+    expect(logged()).toEqual([expect.objectContaining({ action: 'search_restaurants', details: { purpose: 'merge_listing' } })]);
+    expect(JSON.stringify(logged())).not.toContain('Bou');
+  });
+
+  it('moins de 2 caractères : refus sans journal ni lecture', async () => {
+    expect(await searchPartnerRestaurantsAction(' a ')).toMatchObject({ ok: false, code: 'invalid-argument' });
+    expect(queries).toEqual([]);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('journal en échec : rien n est lu', async () => {
+    insert.mockResolvedValue({ error: { code: '42501' } });
+    expect(await searchPartnerRestaurantsAction('Bouchon')).toMatchObject({ ok: false, code: 'audit-log-failed' });
+    expect(queries).toEqual([]);
   });
 });
 

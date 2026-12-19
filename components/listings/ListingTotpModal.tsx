@@ -22,6 +22,7 @@ export function ListingTotpModal({
   onClose,
   children,
   keepOpenOnSuccess,
+  confirmDisabled,
 }: {
   title: string;
   warning?: string;
@@ -31,6 +32,8 @@ export function ListingTotpModal({
   onClose: () => void;
   children?: ReactNode;
   keepOpenOnSuccess?: boolean;
+  /** Confirmation impossible tant qu'un choix manque (ex. restaurant cible d'une fusion). */
+  confirmDisabled?: boolean;
 }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -38,7 +41,7 @@ export function ListingTotpModal({
   const [done, setDone] = useState(false);
 
   const confirm = async () => {
-    if (pending || code.length !== 6) return;
+    if (pending || code.length !== 6 || confirmDisabled) return;
     setError('');
     setPending(true);
     try {
@@ -75,7 +78,7 @@ export function ListingTotpModal({
           <button
             type="button"
             onClick={confirm}
-            disabled={pending || code.length !== 6}
+            disabled={pending || code.length !== 6 || confirmDisabled}
             className={`px-4 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-40 ${
               danger ? 'bg-red-600 hover:bg-red-700' : 'bg-[#FF6B35] hover:bg-[#e85d2a]'
             }`}

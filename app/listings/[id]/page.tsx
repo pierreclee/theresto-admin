@@ -2,14 +2,18 @@
 
 import { use, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ExternalLink, GitMerge, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronLeft, ExternalLink, GitMerge, RotateCcw, Trash2, UserPlus } from 'lucide-react';
 import { Badge } from '@/components/shared/Badge';
 import { Loading } from '@/components/shared/Loading';
 import { useToast } from '@/components/shared/Toaster';
 import { ListingForm } from '@/components/listings/ListingForm';
 import { ListingAudiencePanel } from '@/components/listings/ListingAudiencePanel';
 import { ListingTotpModal } from '@/components/listings/ListingTotpModal';
-import { useDelistListing, useListing, useReleaseClaimedListing, useSaveListing } from '@/lib/hooks/useListings';
+import { MergeListingModal } from '@/components/listings/MergeListingModal';
+import { InviteListingOwner } from '@/components/listings/InviteListingOwner';
+import {
+  useDelistListing, useListing, useRefreshListing, useReleaseClaimedListing, useSaveListing,
+} from '@/lib/hooks/useListings';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import {
   CLAIM_STATUS_LABELS,
@@ -29,7 +33,8 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
   const delist = useDelistListing();
   const release = useReleaseClaimedListing();
   const toast = useToast();
-  const [confirm, setConfirm] = useState<'delist' | 'release' | null>(null);
+  const refreshListing = useRefreshListing();
+  const [confirm, setConfirm] = useState<'delist' | 'release' | 'merge' | 'invite' | null>(null);
   // Le formulaire n'est remonté (valeurs relues du serveur) qu'après une sauvegarde faite ici :
   // jamais sur une autre relecture, qui effacerait une saisie en cours.
   const [formVersion, setFormVersion] = useState(0);
@@ -99,12 +104,18 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
         <div className="flex flex-wrap gap-2">
           {editable && (
             <>
-              {/* Fusion : choix du restaurant partenaire cible, livré avec la Task 27. */}
               <button
                 type="button"
-                disabled
-                title="Bientôt disponible"
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-400 border border-gray-200 rounded-lg cursor-not-allowed"
+                onClick={() => setConfirm('invite')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#FF6B35] hover:bg-[#e85d2a] rounded-lg"
+              >
+                <UserPlus size={13} />
+                Inviter le restaurateur
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirm('merge')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50"
               >
                 <GitMerge size={13} />
                 Fusionner avec un restaurant partenaire
@@ -161,7 +172,8 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
                   <th className="py-2 pr-4 font-medium">Statut</th>
                   <th className="py-2 pr-4 font-medium">Date</th>
                   <th className="py-2 pr-4 font-medium">Restaurant indiqué</th>
-                  <th className="py-2 font-medium">Ville</th>
+                  <th className="py-2 pr-4 font-medium">Ville</th>
+                  <th className="py-2 font-medium"><span className="sr-only">Inviter</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -170,7 +182,15 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
                     <td className="py-2 pr-4">{CLAIM_STATUS_LABELS[c.status] ?? c.status}</td>
                     <td className="py-2 pr-4 whitespace-nowrap">{shortDate(c.created_at)}</td>
                     <td className="py-2 pr-4">{c.restaurant_name}</td>
-                    <td className="py-2">{c.city}</td>
+                    <td className="py-2 pr-4">{c.city}</td>
+                    <td className="py-2 text-right whitespace-nowrap">
+                      {/* L'adresse du compte n'est lue que sur la page des demandes (journalisée là). */}
+                      {c.status === 'pending' && editable && (
+                        <Link href="/access-requests" className="text-xs font-medium text-[#FF6B35] hover:underline">
+                          Inviter depuis les demandes
+                        </Link>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -194,6 +214,20 @@ export default function ListingDetailPage({ params }: { params: Promise<{ id: st
               throw new Error(actionErrorMessage(e, 'Retrait impossible.'));
             }
           }}
+        />
+      )}
+      {confirm === 'invite' && (
+        <InviteListingOwner
+          listing={{ id: listing.id, name: listing.name }}
+          onClose={() => setConfirm(null)}
+          onInvited={() => refreshListing(listing.id)}
+        />
+      )}
+      {confirm === 'merge' && (
+        <MergeListingModal
+          listing={{ id: listing.id, name: listing.name, address: listing.address }}
+          onClose={() => setConfirm(null)}
+          onMerged={(target) => toast(`Fiche fusionnée avec « ${target.name} »`)}
         />
       )}
       {confirm === 'release' && (

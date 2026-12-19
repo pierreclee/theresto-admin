@@ -9,6 +9,7 @@ const listingsHook = jest.fn();
 const listingHook = jest.fn();
 const staleHook = jest.fn();
 const rankingHook = jest.fn();
+const removalsHook = jest.fn();
 const delist = jest.fn();
 const saveListing = jest.fn();
 const push = jest.fn();
@@ -38,7 +39,16 @@ jest.mock('@/lib/hooks/useListings', () => ({
   useSaveListing: () => ({ mutateAsync: saveListing }),
   useDelistListing: () => ({ mutateAsync: delist }),
   useReleaseClaimedListing: () => ({ mutateAsync: jest.fn() }),
+  useRefreshListing: () => jest.fn(),
+  useListingRemovals: (...args: unknown[]) => removalsHook(...args),
 }));
+jest.mock('@/components/listings/MergeListingModal', () => ({
+  MergeListingModal: ({ listing }: { listing: { id: string } }) => <div data-testid="merge">{listing.id}</div>,
+}));
+jest.mock('@/components/listings/InviteListingOwner', () => ({
+  InviteListingOwner: ({ listing }: { listing: { id: string; name: string } }) => <div data-testid="invite">{listing.id}|{listing.name}</div>,
+}));
+
 
 import ListingsPage from '@/app/listings/page';
 import ListingDetailPage from '@/app/listings/[id]/page';
@@ -63,6 +73,7 @@ beforeEach(() => {
   listingsHook.mockReturnValue({ data: [], isPending: false, error: null });
   staleHook.mockReturnValue({ data: [], isPending: false, error: null });
   rankingHook.mockReturnValue({ data: [], isPending: false, error: null });
+  removalsHook.mockReturnValue({ data: [], isPending: false, error: null });
 });
 
 describe('liste des fiches', () => {
@@ -181,6 +192,40 @@ describe('fiche', () => {
     });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' })); });
     await waitFor(() => expect(screen.getByLabelText('Nom')).toHaveValue('Saisie en cours enregistrée'));
+  });
+
+  it('fiche en ligne : inviter (fiche liée) et fusionner ouvrent leur fenêtre', async () => {
+    listingHook.mockReturnValue({ data: { listing: listing(), claims: [] }, isPending: false, error: null });
+    await act(async () => { page(); });
+    fireEvent.click(await screen.findByRole('button', { name: /Inviter le restaurateur/ }));
+    expect(screen.getByTestId('invite').textContent).toBe(`${RID}|Le Petit Bouchon`);
+    fireEvent.click(screen.getByRole('button', { name: /Fusionner avec un restaurant partenaire/ }));
+    expect(screen.getByTestId('merge').textContent).toBe(RID);
+  });
+
+  it('demande rattachée en attente : « Inviter depuis les demandes » ; aucun lien pour un autre statut', async () => {
+    listingHook.mockReturnValue({
+      data: {
+        listing: listing(),
+        claims: [
+          { id: 'q1', status: 'pending', created_at: '2026-12-01T10:00:00Z', restaurant_name: 'A', city: 'Rouen' },
+          { id: 'q2', status: 'declined', created_at: '2026-11-01T10:00:00Z', restaurant_name: 'B', city: 'Rouen' },
+        ],
+      },
+      isPending: false, error: null,
+    });
+    await act(async () => { page(); });
+    const links = await screen.findAllByRole('link', { name: 'Inviter depuis les demandes' });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/access-requests');
+  });
+
+  it('fiche réclamée : ni invitation ni fusion', async () => {
+    listingHook.mockReturnValue({ data: { listing: listing({ approval_status: 'pending' }), claims: [] }, isPending: false, error: null });
+    await act(async () => { page(); });
+    await screen.findByText(/Cette fiche n’est plus modifiable/);
+    expect(screen.queryByRole('button', { name: /Inviter le restaurateur/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Fusionner/ })).not.toBeInTheDocument();
   });
 
   it('fiche retirée : ni App ni audience', async () => {
