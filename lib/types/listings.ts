@@ -25,15 +25,15 @@ export interface Listing {
 }
 
 /**
- * Saisie d'une fiche. Contrat de listing_write_row : un champ facultatif omis est envoyé vide
- * (effacé), sauf les fichiers (`menuFilePath`, `mainPhotoUrl`, `photoUrls`) et `openingHours` :
- * absents, la valeur en base est gardée ; `null` l'efface.
+ * Saisie d'une fiche. Contrat de listing_write_row : e-mail et liens omis sont envoyés vides
+ * (effacés) ; type, cuisines, quartier, horaires, notes et fichiers omis ne sont pas envoyés
+ * (valeur gardée, défaut de la base à la création) ; `null` ou vide les efface.
  */
 export interface ListingInput {
   id?: string; listingRef?: string; name: string; address: string; latitude: number; longitude: number; phone: string;
   email?: string; websiteUrl?: string; instagramUrl?: string; facebookUrl?: string; tiktokUrl?: string;
   googleMapsUrl?: string; menuUrl?: string; menuFilePath?: string | null; mainPhotoUrl?: string | null; photoUrls?: string[];
-  cuisines?: string[]; establishmentType?: 'restaurant' | 'bar' | 'hybrid'; district?: string;
+  cuisines?: string[]; establishmentType?: 'restaurant' | 'bar' | 'hybrid'; district?: string | null;
   openingHours?: Listing['opening_hours']; ratings?: { source: RatingSource; rating: number; count: number; url: string; capturedAt: string }[];
 }
 

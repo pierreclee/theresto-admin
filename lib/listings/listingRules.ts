@@ -22,6 +22,32 @@ const LINKS = {
 const RATING_SOURCES: readonly RatingSource[] = ['google', 'tripadvisor', 'thefork'];
 const MAX_ITEMS = 20;
 
+/** Liste fermée de l'import CSV (CUISINES de listing-csv.ts, dépôt theresto_app), à garder identique. */
+export const CUISINES = [
+  'française', 'italienne', 'japonaise', 'chinoise', 'indienne', 'thaïlandaise', 'mexicaine',
+  'libanaise', 'vietnamienne', 'coréenne', 'grecque', 'espagnole', 'portugaise', 'marocaine',
+  'turque', 'américaine', 'brésilienne', 'africaine', 'fusion', 'végétarienne', 'fruits_de_mer', 'grill',
+] as const;
+
+const ESTABLISHMENT_TYPES = ['restaurant', 'bar', 'hybrid'];
+const WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Horaires au format de l'app et du CSV : jours anglais, `HH:MM`, début ≠ fin (fin < début = après minuit). */
+function validOpeningHours(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  return Object.entries(v as Record<string, unknown>).every(([day, d]) => {
+    if (!WEEK_DAYS.includes(day) || typeof d !== 'object' || d === null) return false;
+    const { isOpen, intervals } = d as { isOpen?: unknown; intervals?: unknown };
+    if (typeof isOpen !== 'boolean' || !Array.isArray(intervals) || intervals.length > 6) return false;
+    if (!isOpen) return intervals.length === 0;
+    return intervals.length > 0 && intervals.every((i) => {
+      const { start, end } = (i ?? {}) as { start?: unknown; end?: unknown };
+      return typeof start === 'string' && typeof end === 'string' && TIME.test(start) && TIME.test(end) && start !== end;
+    });
+  });
+}
+
 /** Numéro français ou international → E.164 (`^\+[1-9][0-9]{7,14}$`, comme la base). */
 export function normalizeFrenchPhone(raw: string): string | null {
   const digits = raw.replace(/\(0\)/g, '').replace(/[\s.\-()]/g, '');
@@ -52,8 +78,10 @@ const LINK_LABELS: Record<string, string> = {
 };
 
 /**
- * Objet snake_case pour admin_upsert_listing. Les champs du formulaire sont toujours écrits
- * (vide = effacé) ; fichiers et horaires seulement s'ils sont fournis (absents = gardés).
+ * Objet snake_case pour admin_upsert_listing (contrat de listing_write_row : clé absente =
+ * valeur gardée, null ou vide = effacée). Nom, adresse, position, téléphone, e-mail et liens
+ * toujours écrits ; type, cuisines, quartier, horaires, notes et fichiers seulement s'ils sont
+ * fournis.
  */
 export function validateListingInput(input: ListingInput):
   { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
@@ -66,7 +94,8 @@ export function validateListingInput(input: ListingInput):
   if (!name || name.length > 120) return { ok: false, error: 'Nom obligatoire (120 caractères au plus).' };
   const address = input.address?.trim() ?? '';
   if (address.length < 3 || address.length > 300) return { ok: false, error: 'Adresse obligatoire.' };
-  if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude)) {
+  if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude)
+      || Math.abs(input.latitude) > 90 || Math.abs(input.longitude) > 180) {
     return { ok: false, error: 'Position introuvable : choisissez l\'adresse dans la liste.' };
   }
   const phone = normalizeFrenchPhone(input.phone ?? '');
@@ -85,9 +114,19 @@ export function validateListingInput(input: ListingInput):
     if (v === false) return { ok: false, error: `Lien invalide (https seulement) : ${LINK_LABELS[k]}.` };
   }
 
-  const cuisines = (input.cuisines ?? []).map((c) => c.trim());
-  if (cuisines.length > MAX_ITEMS || cuisines.some((c) => c.length < 1 || c.length > 60)) {
-    return { ok: false, error: 'Cuisines : 20 au plus, de 1 à 60 caractères.' };
+  // Comme le CSV : « italienne » ou « italienne:pizza », partie avant « : » dans la liste fermée.
+  const cuisines = input.cuisines?.map((c) => (typeof c === 'string' ? c.trim().toLowerCase() : ''));
+  if (cuisines && (cuisines.length > MAX_ITEMS
+      || cuisines.some((c) => !c || c.length > 60 || !(CUISINES as readonly string[]).includes(c.split(':')[0])))) {
+    return { ok: false, error: 'Cuisines : 20 au plus, choisies dans la liste.' };
+  }
+  if (input.establishmentType !== undefined && !ESTABLISHMENT_TYPES.includes(input.establishmentType)) {
+    return { ok: false, error: 'Type : restaurant, bar ou hybride.' };
+  }
+  const district = input.district === undefined ? undefined : (input.district?.trim() || null);
+  if (district && district.length > 80) return { ok: false, error: 'Quartier : 80 caractères au plus.' };
+  if (input.openingHours !== undefined && input.openingHours !== null && !validOpeningHours(input.openingHours)) {
+    return { ok: false, error: 'Horaires invalides (HH:MM, début différent de la fin).' };
   }
   if (input.photoUrls !== undefined && input.photoUrls.length > MAX_ITEMS) {
     return { ok: false, error: 'Photos : 20 au plus.' };
@@ -119,9 +158,10 @@ export function validateListingInput(input: ListingInput):
     ...(input.menuFilePath !== undefined ? { menu_file_path: input.menuFilePath } : {}),
     ...(input.mainPhotoUrl !== undefined ? { main_photo_url: input.mainPhotoUrl } : {}),
     ...(input.photoUrls !== undefined ? { photo_urls: input.photoUrls } : {}),
-    cuisine_types: cuisines, establishment_type: input.establishmentType ?? 'restaurant',
-    district: input.district?.trim() || null,
+    ...(cuisines !== undefined ? { cuisine_types: cuisines } : {}),
+    ...(input.establishmentType !== undefined ? { establishment_type: input.establishmentType } : {}),
+    ...(district !== undefined ? { district } : {}),
     ...(input.openingHours !== undefined ? { opening_hours: input.openingHours } : {}),
-    external_ratings: ratings,
+    ...(input.ratings !== undefined ? { external_ratings: ratings } : {}),
   } };
 }

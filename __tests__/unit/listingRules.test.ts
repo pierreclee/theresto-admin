@@ -101,8 +101,8 @@ describe('validateListingInput', () => {
 
   it('photos et cuisines bornées à 20', () => {
     const many = Array.from({ length: 21 }, (_, i) => `c${i}`);
-    expect(validateListingInput({ ...base, cuisines: many }).ok).toBe(false);
-    expect(validateListingInput({ ...base, cuisines: ['x'.repeat(61)] }).ok).toBe(false);
+    expect(validateListingInput({ ...base, cuisines: Array.from({ length: 21 }, () => 'grill') }).ok).toBe(false);
+    expect(validateListingInput({ ...base, cuisines: [`française:${'x'.repeat(60)}`] }).ok).toBe(false);
     expect(validateListingInput({ ...base, photoUrls: many.map((c) => `https://x.supabase.co/${c}`) }).ok).toBe(false);
   });
 
@@ -110,6 +110,51 @@ describe('validateListingInput', () => {
     const r = validateListingInput({ ...base, listingRef: ' ROU-001 ' });
     expect(r.ok && r.value.listing_ref).toBe('ROU-001');
     expect(validateListingInput({ ...base, listingRef: 'rou 001' }).ok).toBe(false);
+  });
+
+  it('clés facultatives absentes : non envoyées (valeur gardée par la base)', () => {
+    const r = validateListingInput(base);
+    for (const key of ['establishment_type', 'cuisine_types', 'external_ratings', 'opening_hours', 'district', 'photo_urls']) {
+      expect(r.ok && key in r.value).toBe(false);
+    }
+    const cleared = validateListingInput({ ...base, district: '  ', cuisines: [], ratings: [], openingHours: null });
+    expect(cleared.ok && cleared.value).toMatchObject({ district: null, cuisine_types: [], external_ratings: [], opening_hours: null });
+  });
+
+  it('cuisines en minuscules, de la liste fermée du CSV', () => {
+    const r = validateListingInput({ ...base, cuisines: [' Française ', 'italienne:pizza'] });
+    expect(r.ok && r.value.cuisine_types).toEqual(['française', 'italienne:pizza']);
+    expect(validateListingInput({ ...base, cuisines: ['moléculaire'] }).ok).toBe(false);
+  });
+
+  it('type d’établissement de la liste, quartier de 80 caractères au plus', () => {
+    expect(validateListingInput({ ...base, establishmentType: 'bar' }).ok).toBe(true);
+    expect(validateListingInput({ ...base, establishmentType: 'cave' as 'bar' }).ok).toBe(false);
+    expect(validateListingInput({ ...base, district: 'x'.repeat(80) }).ok).toBe(true);
+    expect(validateListingInput({ ...base, district: 'x'.repeat(81) }).ok).toBe(false);
+  });
+
+  it('latitude ±90, longitude ±180', () => {
+    expect(validateListingInput({ ...base, latitude: 91 }).ok).toBe(false);
+    expect(validateListingInput({ ...base, longitude: -181 }).ok).toBe(false);
+  });
+
+  it('horaires : jours de la semaine, HH:MM, jour fermé sans créneau', () => {
+    const ok = {
+      monday: { isOpen: true, intervals: [{ start: '12:00', end: '14:00' }, { start: '19:00', end: '01:00' }] },
+      sunday: { isOpen: false, intervals: [] },
+    };
+    expect(validateListingInput({ ...base, openingHours: ok })).toMatchObject({ ok: true, value: { opening_hours: ok } });
+    for (const bad of [
+      { lundi: { isOpen: true, intervals: [{ start: '12:00', end: '14:00' }] } },
+      { monday: { isOpen: true, intervals: [{ start: '12h', end: '14:00' }] } },
+      { monday: { isOpen: true, intervals: [{ start: '24:00', end: '14:00' }] } },
+      { monday: { isOpen: true, intervals: [{ start: '12:00', end: '12:00' }] } },
+      { monday: { isOpen: true, intervals: [] } },
+      { monday: { isOpen: false, intervals: [{ start: '12:00', end: '14:00' }] } },
+    ]) {
+      expect(validateListingInput({ ...base, openingHours: bad }).ok).toBe(false);
+    }
   });
 
   it('fichiers : clé absente si non fournie (valeur gardée), null pour effacer', () => {

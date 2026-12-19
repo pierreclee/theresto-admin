@@ -45,7 +45,7 @@ function dbFailure(
   switch (error?.hint) {
     case 'P0L03': return { ok: false, code: 'not-listed', error: messages.notListed ?? NOT_LISTED_MESSAGE };
     case 'P0L04': return invalid('Lien, e-mail ou photo refusé : https seulement, photos déposées dans le dossier de la fiche.');
-    case 'P0L05': return { ok: false, code: 'ref-taken', error: 'Référence déjà utilisée par une autre fiche.' };
+    case 'P0L05': return { ok: false, code: 'ref-taken', error: 'Référence ou adresse de fiche déjà utilisée.' };
     default: break;
   }
   switch (error?.code) {
@@ -256,9 +256,13 @@ export async function createAudienceLinkAction(id: string): Promise<ActionResult
 }
 
 // ── Fichiers d'une fiche ────────────────────────────────────────────────────────────
-// Photos dans restaurant-images (restaurants/<id>/listing/…), cartes dans listing-menus
-// (<id>/…), noms tirés ici, jamais de remplacement. Rien n'est cité tant que la fiche n'est
-// pas enregistrée par saveListingAction (mainPhotoUrl, photoUrls, menuFilePath).
+// Dépôt direct du navigateur dans Storage par URL signée (le corps d'une Server Action est
+// limité, 4,5 Mo sur Vercel) : createListingUploadAction tire le chemin et signe l'URL,
+// le navigateur dépose avec uploadToSignedUrl (sans remplacement, uploadListingFile), puis
+// confirmListingUploadAction relit le fichier (octets magiques, taille) et le supprime s'il
+// ne convient pas. Photos dans restaurant-images (restaurants/<id>/listing/…), cartes dans
+// listing-menus (<id>/…). Rien n'est cité tant que la fiche n'est pas enregistrée par
+// saveListingAction (mainPhotoUrl, photoUrls, menuFilePath).
 
 type FileFormat = 'pdf' | 'jpg' | 'png' | 'webp';
 
@@ -266,9 +270,10 @@ const FILE_RULES: Record<ListingFileKind, { bucket: string; maxBytes: number; fo
   photo: { bucket: 'restaurant-images', maxBytes: 5 * 1024 * 1024, formats: ['jpg', 'png', 'webp'], label: 'JPEG, PNG ou WebP, 5 Mo' },
   menu: { bucket: 'listing-menus', maxBytes: 10 * 1024 * 1024, formats: ['pdf', 'jpg', 'png', 'webp'], label: 'PDF, JPEG, PNG ou WebP, 10 Mo' },
 };
-const CONTENT_TYPES: Record<FileFormat, string> = {
-  pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+const FORMAT_OF_TYPE: Record<string, FileFormat> = {
+  'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
 };
+const FILE_NAME = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(pdf|jpg|png|webp)';
 
 /** Format lu dans les premiers octets (jamais d'après le nom ni le type annoncé). */
 function sniffFormat(b: Uint8Array): FileFormat | null {
@@ -280,51 +285,98 @@ function sniffFormat(b: Uint8Array): FileFormat | null {
   return null;
 }
 
-/** FormData : `restaurantId`, `kind` (`photo` | `menu`), `file`. Fiche `listed` seulement. */
-export async function uploadListingFileAction(formData: FormData): Promise<ActionResult<{ path: string; publicUrl: string }>> {
+/** Type et format d'un chemin tiré par createListingUploadAction pour ce restaurant, sinon null. */
+function parseListingFilePath(restaurantId: string, path: string): { kind: ListingFileKind; format: FileFormat } | null {
+  const id = restaurantId.toLowerCase();
+  const photo = new RegExp(`^restaurants/${id}/listing/${FILE_NAME}$`).exec(path);
+  if (photo) return { kind: 'photo', format: photo[2] as FileFormat };
+  const menu = new RegExp(`^${id}/${FILE_NAME}$`).exec(path);
+  return menu ? { kind: 'menu', format: menu[2] as FileFormat } : null;
+}
+
+/** null si la fiche est `listed`, sinon le refus à rendre. */
+async function listedRefusal(db: Awaited<ReturnType<typeof getAdminClient>>, id: string, where: string): Promise<Fail | null> {
+  const { data: row, error } = await db.from('restaurants').select('id, approval_status').eq('id', id).maybeSingle();
+  if (error || !row) return dbFailure(where, error ?? { code: 'PT404' });
+  return (row as { approval_status?: string }).approval_status === 'listed'
+    ? null
+    : { ok: false, code: 'not-listed', error: NOT_LISTED_MESSAGE };
+}
+
+/**
+ * Étape 1 : URL signée de dépôt pour une fiche `listed` (type et taille annoncés contrôlés,
+ * chemin tiré ici). Journal upload_listing_file écrit avant de signer.
+ */
+export async function createListingUploadAction(
+  restaurantId: string, kind: ListingFileKind, contentType: string, size: number,
+): Promise<ActionResult<{ path: string; token: string; signedUrl: string }>> {
   const admin = await requireAdmin();
-  const restaurantId = formData?.get?.('restaurantId');
-  const kind = formData?.get?.('kind');
-  const file = formData?.get?.('file');
   if (typeof restaurantId !== 'string' || !UUID_RE.test(restaurantId)) return invalid('Fiche introuvable.');
   if (kind !== 'photo' && kind !== 'menu') return invalid('Type de fichier inconnu.');
-  if (!file || typeof file !== 'object' || typeof (file as Blob).arrayBuffer !== 'function') return invalid('Aucun fichier reçu.');
   const rules = FILE_RULES[kind];
-  const blob = file as Blob;
-  if (blob.size > rules.maxBytes) return invalid(`Fichier trop lourd (${rules.label}).`);
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > rules.maxBytes) return invalid(`Fichier refusé (${rules.label}).`);
-  const format = sniffFormat(bytes);
+  const format = typeof contentType === 'string' ? FORMAT_OF_TYPE[contentType.toLowerCase()] : undefined;
   if (!format || !rules.formats.includes(format)) return invalid(`Format refusé (${rules.label}).`);
+  if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0 || size > rules.maxBytes) {
+    return invalid(`Fichier refusé (${rules.label}).`);
+  }
 
   const db = await getAdminClient();
   const id = restaurantId.toLowerCase();
-  const { data: row, error: readError } = await db.from('restaurants').select('id, approval_status').eq('id', id).maybeSingle();
-  if (readError || !row) return dbFailure('uploadListingFileAction', readError ?? { code: 'PT404' });
-  if ((row as { approval_status?: string }).approval_status !== 'listed') {
-    return { ok: false, code: 'not-listed', error: NOT_LISTED_MESSAGE };
-  }
+  const refused = await listedRefusal(db, id, 'createListingUploadAction');
+  if (refused) return refused;
 
   const name = `${crypto.randomUUID().toLowerCase()}.${format}`;
   const path = kind === 'photo' ? `restaurants/${id}/listing/${name}` : `${id}/${name}`;
-  const storage = db.storage.from(rules.bucket);
-  const { error: uploadError } = await storage.upload(path, bytes, { contentType: CONTENT_TYPES[format], upsert: false });
-  if (uploadError) {
-    console.error('[fiches] fichier non déposé');
-    return { ok: false, code: 'storage', error: 'Envoi du fichier impossible. Réessayez.' };
-  }
-
-  const logged = await logAdminAction(admin, {
+  if (!(await logAdminAction(admin, {
     action: 'upload_listing_file',
     targetType: 'restaurant',
     targetId: id,
     // Chemin : identifiants tirés ici, aucune donnée personnelle.
-    details: { kind, format, bytes: bytes.length, path },
-  });
-  if (!logged) {
-    const { error: removeError } = await storage.remove([path]);
-    if (removeError) console.error('[fiches] fichier déposé sans journal et non retiré :', path);
+    details: { kind, format, bytes: size, path },
+  }))) {
     return adminLogRefusal(ADMIN_LOG_WRITE_FAILED_MESSAGE);
   }
-  return { ok: true, data: { path, publicUrl: storage.getPublicUrl(path).data.publicUrl } };
+  const { data, error } = await db.storage.from(rules.bucket).createSignedUploadUrl(path, { upsert: false });
+  if (error || !data) {
+    console.error('[fiches] URL de dépôt non signée');
+    return { ok: false, code: 'storage', error: 'Envoi du fichier impossible. Réessayez.' };
+  }
+  return { ok: true, data: { path, token: data.token, signedUrl: data.signedUrl } };
+}
+
+/**
+ * Étape 2, après le dépôt : relit le fichier et le supprime s'il ne convient pas (format réel
+ * différent de celui du chemin, taille) ; rend le chemin et, pour une photo, l'URL publique à
+ * enregistrer (mainPhotoUrl, photoUrls ; carte : menuFilePath = path).
+ */
+export async function confirmListingUploadAction(restaurantId: string, path: string)
+  : Promise<ActionResult<{ kind: ListingFileKind; path: string; publicUrl: string | null }>> {
+  const admin = await requireAdmin();
+  if (typeof restaurantId !== 'string' || !UUID_RE.test(restaurantId) || typeof path !== 'string') {
+    return invalid('Fichier introuvable.');
+  }
+  const parsed = parseListingFilePath(restaurantId, path);
+  if (!parsed) return invalid('Fichier introuvable.');
+  const rules = FILE_RULES[parsed.kind];
+  const db = await getAdminClient();
+  const storage = db.storage.from(rules.bucket);
+  const { data: blob, error } = await storage.download(path);
+  if (error || !blob) return { ok: false, code: 'not-found', error: 'Fichier introuvable : déposez-le de nouveau.' };
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (sniffFormat(bytes) === parsed.format && bytes.length > 0 && bytes.length <= rules.maxBytes) {
+    return {
+      ok: true,
+      data: { kind: parsed.kind, path, publicUrl: parsed.kind === 'photo' ? storage.getPublicUrl(path).data.publicUrl : null },
+    };
+  }
+  // Fichier refusé : supprimé, suppression journalisée (identifiants seulement).
+  const { error: removeError } = await storage.remove([path]);
+  if (removeError) console.error('[fiches] fichier refusé non retiré :', path);
+  await logAdminAction(admin, {
+    action: 'reject_listing_file',
+    targetType: 'restaurant',
+    targetId: restaurantId.toLowerCase(),
+    details: { kind: parsed.kind, path, removed: !removeError },
+  });
+  return invalid(`Fichier refusé : son contenu ne correspond pas au format annoncé (${rules.label}).`);
 }

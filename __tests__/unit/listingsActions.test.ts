@@ -8,7 +8,8 @@
 const rpc = jest.fn();
 const insert = jest.fn();
 const getSession = jest.fn();
-const upload = jest.fn();
+const createSignedUploadUrl = jest.fn();
+const download = jest.fn();
 const remove = jest.fn();
 const invokeEdgeFunction = jest.fn();
 const tables: Record<string, unknown> = {};
@@ -40,7 +41,8 @@ jest.mock('@/lib/supabase/server', () => ({
     from: (table: string) => (table === 'platform_logs' ? { insert } : chain(table)),
     storage: {
       from: (bucket: string) => ({
-        upload: (...args: unknown[]) => upload(bucket, ...args),
+        createSignedUploadUrl: (...args: unknown[]) => createSignedUploadUrl(bucket, ...args),
+        download: (...args: unknown[]) => download(bucket, ...args),
         remove: (...args: unknown[]) => remove(bucket, ...args),
         getPublicUrl: (path: string) => ({ data: { publicUrl: `https://abc.supabase.co/storage/v1/object/public/${bucket}/${path}` } }),
       }),
@@ -52,7 +54,7 @@ import {
   createAudienceLinkAction, decideListingRemovalAction, deleteListingMenuAction, delistListingAction, getListingAction,
   listingAudienceAction, listingAudienceRankingAction, listListingRemovalsAction, listListingsAction,
   listStaleListingRatingsAction, mergeListingAction, releaseClaimedListingAction, saveListingAction,
-  saveListingMenuAction, uploadListingFileAction,
+  saveListingMenuAction, createListingUploadAction, confirmListingUploadAction,
 } from '@/lib/actions/listings';
 
 const RID = '11111111-2222-4333-8444-555555555555';
@@ -83,7 +85,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   insert.mockResolvedValue({ error: null });
   rpc.mockResolvedValue({ data: null, error: null });
-  upload.mockResolvedValue({ error: null });
+  createSignedUploadUrl.mockImplementation(async (_b: string, path: string) => ({ data: { path, token: 'tok', signedUrl: 'https://signed' }, error: null }));
   remove.mockResolvedValue({ error: null });
   recentTotp();
 });
@@ -93,7 +95,7 @@ describe('saveListingAction', () => {
     rpc.mockResolvedValue({ data: RID, error: null });
     expect(await saveListingAction(input)).toEqual({ ok: true, data: { id: RID } });
     expect(rpc).toHaveBeenCalledWith('admin_upsert_listing', {
-      p_listing: expect.objectContaining({ name: 'Le Petit Bouchon', phone_number: '+33235000001', external_ratings: [] }),
+      p_listing: expect.objectContaining({ name: 'Le Petit Bouchon', phone_number: '+33235000001' }),
       ...ADMIN,
     });
     expect(insert).not.toHaveBeenCalled();
@@ -266,57 +268,98 @@ describe('lectures journalisées par theresto-admin', () => {
   });
 });
 
-describe('uploadListingFileAction', () => {
+describe('dépôt des fichiers par URL signée', () => {
   const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const form = (kind: string, bytes: Uint8Array, name = 'f.bin') => {
-    const fd = new FormData();
-    fd.set('restaurantId', RID);
-    fd.set('kind', kind);
-    fd.set('file', new File([bytes as BlobPart], name));
-    return fd;
-  };
+  const NAME = '0a1b2c3d-1111-4222-8333-444455556666';
+  const MENU_PATH = `${RID}/${NAME}.pdf`;
+  const PHOTO_PATH = `restaurants/${RID}/listing/${NAME}.png`;
+  const stored = (bytes: Uint8Array) => download.mockResolvedValue({ data: new Blob([bytes as BlobPart]), error: null });
 
   beforeEach(() => {
     tables.restaurants = { data: { id: RID, approval_status: 'listed' }, error: null };
   });
 
-  it('carte PDF : déposée sous <id>/<uuid>.pdf sans remplacement, journalisée', async () => {
-    const result = await uploadListingFileAction(form('menu', PDF, 'carte.pdf'));
-    expect(result).toMatchObject({ ok: true });
-    const [bucket, path, , options] = upload.mock.calls[0];
+  it('carte PDF : chemin <id>/<uuid>.pdf tiré ici, sans remplacement, journal avant de signer', async () => {
+    const result = await createListingUploadAction(RID, 'menu', 'application/pdf', 2_000_000);
+    expect(result).toMatchObject({ ok: true, data: { token: 'tok', signedUrl: 'https://signed' } });
+    const [bucket, path, options] = createSignedUploadUrl.mock.calls[0];
     expect(bucket).toBe('listing-menus');
     expect(path).toMatch(new RegExp(`^${RID}/[0-9a-f-]{36}\\.pdf$`));
-    expect(options).toMatchObject({ contentType: 'application/pdf', upsert: false });
+    expect(options).toEqual({ upsert: false });
     expect(result.ok && result.data.path).toBe(path);
     expect(logged()).toEqual([expect.objectContaining({
-      action: 'upload_listing_file', target_type: 'restaurant', target_id: RID, details: expect.objectContaining({ kind: 'menu' }),
+      action: 'upload_listing_file', target_type: 'restaurant', target_id: RID,
+      details: expect.objectContaining({ kind: 'menu', format: 'pdf', path }),
     })]);
   });
 
   it('photo PNG : restaurant-images sous restaurants/<id>/listing/', async () => {
-    const result = await uploadListingFileAction(form('photo', PNG));
-    const [bucket, path] = upload.mock.calls[0];
+    await createListingUploadAction(RID, 'photo', 'image/png', 1000);
+    const [bucket, path] = createSignedUploadUrl.mock.calls[0];
     expect(bucket).toBe('restaurant-images');
     expect(path).toMatch(new RegExp(`^restaurants/${RID}/listing/[0-9a-f-]{36}\\.png$`));
-    expect(result.ok && result.data.publicUrl).toBe(`https://abc.supabase.co/storage/v1/object/public/restaurant-images/${path}`);
   });
 
-  it('octets inattendus (PDF comme photo, texte) : refus sans dépôt', async () => {
-    expect(await uploadListingFileAction(form('photo', PDF))).toMatchObject({ ok: false, code: 'invalid-argument' });
-    expect(await uploadListingFileAction(form('menu', new TextEncoder().encode('<html>')))).toMatchObject({ ok: false });
-    expect(upload).not.toHaveBeenCalled();
+  it.each([
+    ['photo', 'application/pdf', 1000],
+    ['photo', 'image/png', 5 * 1024 * 1024 + 1],
+    ['menu', 'image/png', 10 * 1024 * 1024 + 1],
+    ['menu', 'text/html', 10],
+    ['menu', 'application/pdf', 0],
+    ['logo', 'image/png', 10],
+  ])('%s %s de %i octets : refus sans URL ni journal', async (kind, type, size) => {
+    expect(await createListingUploadAction(RID, kind as 'menu', type, size)).toMatchObject({ ok: false, code: 'invalid-argument' });
+    expect(createSignedUploadUrl).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
   });
 
-  it('fiche qui n est plus listed : refus sans dépôt', async () => {
+  it('fiche qui n’est plus listed : refus sans URL', async () => {
     tables.restaurants = { data: { id: RID, approval_status: 'approved' }, error: null };
-    expect(await uploadListingFileAction(form('menu', PDF))).toMatchObject({ ok: false, code: 'not-listed' });
-    expect(upload).not.toHaveBeenCalled();
+    expect(await createListingUploadAction(RID, 'menu', 'application/pdf', 10)).toMatchObject({ ok: false, code: 'not-listed' });
+    expect(createSignedUploadUrl).not.toHaveBeenCalled();
   });
 
-  it('journal en échec : fichier retiré, refus typé', async () => {
+  it('journal en échec : aucune URL signée', async () => {
     insert.mockResolvedValue({ error: { code: '42501' } });
-    expect(await uploadListingFileAction(form('menu', PDF))).toMatchObject({ ok: false, code: 'audit-log-failed' });
-    expect(remove).toHaveBeenCalledWith('listing-menus', [upload.mock.calls[0][1]]);
+    expect(await createListingUploadAction(RID, 'menu', 'application/pdf', 10)).toMatchObject({ ok: false, code: 'audit-log-failed' });
+    expect(createSignedUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it('confirmation d’une carte : chemin rendu, pas d’URL publique', async () => {
+    stored(PDF);
+    expect(await confirmListingUploadAction(RID, MENU_PATH)).toEqual({ ok: true, data: { kind: 'menu', path: MENU_PATH, publicUrl: null } });
+    expect(download).toHaveBeenCalledWith('listing-menus', MENU_PATH);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('confirmation d’une photo : URL publique', async () => {
+    stored(PNG);
+    expect(await confirmListingUploadAction(RID, PHOTO_PATH)).toEqual({ ok: true, data: {
+      kind: 'photo', path: PHOTO_PATH, publicUrl: `https://abc.supabase.co/storage/v1/object/public/restaurant-images/${PHOTO_PATH}`,
+    } });
+  });
+
+  it('contenu différent du format du chemin : fichier supprimé, refus journalisé', async () => {
+    stored(new TextEncoder().encode('<html>'));
+    expect(await confirmListingUploadAction(RID, MENU_PATH)).toMatchObject({ ok: false, code: 'invalid-argument' });
+    expect(remove).toHaveBeenCalledWith('listing-menus', [MENU_PATH]);
+    expect(logged()).toEqual([expect.objectContaining({ action: 'reject_listing_file', details: expect.objectContaining({ removed: true }) })]);
+    remove.mockClear();
+    stored(PDF);
+    expect(await confirmListingUploadAction(RID, PHOTO_PATH)).toMatchObject({ ok: false, code: 'invalid-argument' });
+    expect(remove).toHaveBeenCalledWith('restaurant-images', [PHOTO_PATH]);
+  });
+
+  it('chemin d’un autre restaurant ou hors des préfixes : refus sans lecture', async () => {
+    for (const p of [`${PID}/${NAME}.pdf`, `${RID}/../${NAME}.pdf`, `restaurants/${RID}/carte.pdf`, `${RID}/${NAME}.gif`]) {
+      expect(await confirmListingUploadAction(RID, p)).toMatchObject({ ok: false, code: 'invalid-argument' });
+    }
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('fichier absent du bucket : not-found', async () => {
+    download.mockResolvedValue({ data: null, error: { message: 'Object not found' } });
+    expect(await confirmListingUploadAction(RID, MENU_PATH)).toMatchObject({ ok: false, code: 'not-found' });
   });
 });
