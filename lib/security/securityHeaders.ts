@@ -1,7 +1,12 @@
 // En-têtes de sécurité de l'admin (RGPD lot 7). La CSP porte un nonce par requête
 // (middleware.ts) ; les autres en-têtes sont fixes (next.config.ts).
-// Seul tiers contacté par le navigateur : les deux projets Supabase (API, Realtime,
-// Storage). Les polices next/font/google sont téléchargées au build et servies par le site.
+// Tiers contactés par le navigateur : les deux projets Supabase (API, Realtime, Storage) et
+// la Géoplateforme de l'IGN (suggestions d'adresse de la saisie d'une fiche non partenaire,
+// service public sans clé ni cookie, connect-src seulement). Les polices next/font/google
+// sont téléchargées au build et servies par le site.
+
+/** Géoplateforme de l'IGN (data.geopf.fr), comme la saisie d'adresse de l'app. */
+export const GEOPLATEFORME_ORIGIN = 'https://data.geopf.fr';
 
 export function supabaseOrigins(urls: (string | undefined)[]): string[] {
   return urls
@@ -28,7 +33,7 @@ export function buildContentSecurityPolicy(options: {
     // data: pour le QR code du second facteur (Supabase Auth) ; Storage pour les photos.
     `img-src 'self' data: blob: ${https.join(' ')}`.trim(),
     "font-src 'self'",
-    `connect-src 'self' ${connect.join(' ')}`.trim(),
+    `connect-src 'self' ${[...connect, GEOPLATEFORME_ORIGIN].join(' ')}`,
     "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'self'",

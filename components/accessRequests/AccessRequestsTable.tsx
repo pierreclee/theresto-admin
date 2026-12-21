@@ -4,6 +4,8 @@
 // du dépôt de l'app). « Inviter » ouvre l'invitation existante, classique ou parcours
 // accompagné, préremplie avec l'adresse du compte : admin-onboarding passe alors la demande
 // en attente de ce compte à « invited ». « Refuser » la passe à « declined » après confirmation.
+// Demande faite par « Réclamer mon restaurant » (App) : colonne « Fiche » (lien vers la fiche) et
+// invitation liée à la fiche, qui devient le restaurant du compte à l'étape 1 de l'onboarding.
 
 import { useState } from 'react';
 import NextLink from 'next/link';
@@ -16,6 +18,7 @@ import { AccompaniedOnboardingModal } from '@/components/restaurants/Accompanied
 import { useDeclineRestaurantAccessRequest, useRefreshAccessRequests } from '@/lib/hooks/useAccessRequests';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { formatInstant } from '@/lib/utils/restaurantAlerts';
+import type { LinkedListing } from '@/components/restaurants/LinkedListingNotice';
 import type { AccessRequest, AccessRequestStatus } from '@/lib/types/accessRequests';
 
 export const ACCESS_REQUEST_STATUS: Record<AccessRequestStatus, { label: string; variant: 'warning' | 'success' | 'gray' }> = {
@@ -31,6 +34,11 @@ export function truncateMessage(message: string | null, max = MESSAGE_PREVIEW): 
   if (!message) return '—';
   const flat = message.replace(/\s+/g, ' ').trim();
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+}
+
+/** Fiche à lier à l'invitation d'une demande « Réclamer » ; undefined sans fiche. */
+function linkedListing(request: AccessRequest): LinkedListing | undefined {
+  return request.listingRestaurantId ? { id: request.listingRestaurantId, name: request.listingName } : undefined;
 }
 
 type Dialog =
@@ -80,6 +88,11 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
                 <p className="text-xs text-gray-500 mt-0.5">
                   {r.city} · {formatInstant(r.createdAt)}
                 </p>
+                {r.listingRestaurantId && (
+                  <p className="text-xs mt-0.5">
+                    <ListingLink request={r} />
+                  </p>
+                )}
               </div>
               <div className="flex-shrink-0 text-right">
                 <RequestStatus request={r} />
@@ -108,6 +121,7 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
               <th className="font-medium py-2 pr-4">Date</th>
               <th className="font-medium py-2 pr-4">Restaurant</th>
               <th className="font-medium py-2 pr-4">Ville</th>
+              <th className="font-medium py-2 pr-4">Fiche</th>
               <th className="font-medium py-2 pr-4">Téléphone</th>
               <th className="font-medium py-2 pr-4">E-mail</th>
               <th className="font-medium py-2 pr-4">Message</th>
@@ -123,6 +137,9 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
                   <RestaurantLink request={r} />
                 </td>
                 <td className="py-2.5 pr-4">{r.city}</td>
+                <td className="py-2.5 pr-4">
+                  {r.listingRestaurantId ? <ListingLink request={r} /> : <span className="text-gray-400">—</span>}
+                </td>
                 <td className="py-2.5 pr-4 whitespace-nowrap">
                   <PhoneLink request={r} />
                 </td>
@@ -151,6 +168,8 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
           <div className="space-y-2">
             <p className="text-sm text-gray-600 mb-3">
               Invitation pour l’adresse {dialog.request.email}. La demande passera à « Invitée ».
+              {dialog.request.listingRestaurantId
+                && ` Invitation liée à la fiche « ${dialog.request.listingName ?? 'fiche non partenaire'} » : elle deviendra son restaurant.`}
             </p>
             <button
               onClick={() => setDialog({ kind: 'email', request: dialog.request })}
@@ -171,10 +190,20 @@ export function AccessRequestsTable({ requests }: { requests: AccessRequest[] })
       )}
 
       {dialog?.kind === 'email' && dialog.request.email && (
-        <InviteRestaurantModal onClose={close} initialEmail={dialog.request.email} onInvited={refresh} />
+        <InviteRestaurantModal
+          onClose={close}
+          initialEmail={dialog.request.email}
+          onInvited={refresh}
+          listing={linkedListing(dialog.request)}
+        />
       )}
       {dialog?.kind === 'accompanied' && dialog.request.email && (
-        <AccompaniedOnboardingModal onClose={close} initialEmail={dialog.request.email} onInvited={refresh} />
+        <AccompaniedOnboardingModal
+          onClose={close}
+          initialEmail={dialog.request.email}
+          onInvited={refresh}
+          listing={linkedListing(dialog.request)}
+        />
       )}
 
       {dialog?.kind === 'decline' && (
@@ -223,6 +252,19 @@ function RestaurantLink({ request }: { request: AccessRequest }) {
   return (
     <NextLink href={`/users?user=${request.userId}`} className="font-medium text-gray-900 hover:underline break-words" title="Voir le compte">
       {request.restaurantName}
+    </NextLink>
+  );
+}
+
+function ListingLink({ request }: { request: AccessRequest }) {
+  const name = request.listingName ?? 'Fiche non partenaire';
+  return (
+    <NextLink
+      href={`/listings/${request.listingRestaurantId}`}
+      aria-label={`Fiche ${name}`}
+      className="text-[#FF6B35] hover:underline break-words"
+    >
+      {name}
     </NextLink>
   );
 }

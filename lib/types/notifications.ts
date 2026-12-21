@@ -1,6 +1,6 @@
 // Cloche « à traiter » : réponse de la RPC admin_notification_feed.
 // Contrat : docs/features/admin-notifications.md du dépôt theresto_app
-// (migration 20261213100000_admin_notification_feed.sql).
+// (migration 20261213100000_admin_notification_feed.sql, sortes ajoutées ensuite).
 
 export type NotificationSeverity = 'critical' | 'warning' | 'info';
 
@@ -19,7 +19,10 @@ export type NotificationKind =
   | 'moderation_appeal'
   | 'restaurant_alert'
   | 'erasure_blocked'
-  | 'new_accounts';
+  | 'new_accounts'
+  // Fiches non partenaires (migration 20270101130000_listing_removal_and_retention.sql).
+  | 'listing_removal'
+  | 'listing_ratings_stale';
 
 export interface NotificationItem {
   /** Sorte ; une sorte inconnue (ajoutée plus tard côté base) reste affichée sous un titre générique. */

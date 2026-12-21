@@ -21,6 +21,8 @@ import {
  */
 export type InvitationMode = 'email' | 'accompanied';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export type InviteRestaurantOwnerResult =
   | {
       ok: true;
@@ -79,8 +81,18 @@ export async function inviteRestaurantOwnerAction(
   email: string,
   mode: InvitationMode = 'email',
   prefill?: InvitationPrefillRequest,
+  /**
+   * Fiche non partenaire à lier (contrat : docs/features/restaurant-listings.md de l'app) : à
+   * l'étape 1 de l'onboarding, elle devient le restaurant du compte invité (même id, même slug,
+   * audience gardée). Une valeur mal formée est refusée : jamais d'invitation sans la fiche voulue.
+   */
+  listingRestaurantId?: string,
 ): Promise<InviteRestaurantOwnerResult> {
   await requireAdmin();
+  if (listingRestaurantId !== undefined && listingRestaurantId !== null
+      && (typeof listingRestaurantId !== 'string' || !UUID_RE.test(listingRestaurantId))) {
+    return { ok: false, code: 'invalid-argument', error: 'Fiche invalide.' };
+  }
 
   const body: Record<string, unknown> = {
     action: 'createRestaurantInvitation',
@@ -96,6 +108,7 @@ export async function inviteRestaurantOwnerAction(
     body.photoConsent = photoConsent;
     if (photoConsent) body.photoUrl = photoUrl;
   }
+  if (listingRestaurantId) body.listingRestaurantId = listingRestaurantId;
 
   // User-session client: the admin's JWT is forwarded to the Edge Function,
   // which checks the admin claim itself.

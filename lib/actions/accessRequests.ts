@@ -42,6 +42,9 @@ interface Row {
   created_at: string;
   handled_at: string | null;
   email: string | null;
+  /** Fiche non partenaire réclamée (« Réclamer mon restaurant » de l'App) ; absente des anciennes lignes. */
+  listing_restaurant_id?: string | null;
+  listing_name?: string | null;
 }
 
 /** Refus de la base traduits (HINT d'abord, SQLSTATE en repli) ; jamais le message brut. */
@@ -71,6 +74,8 @@ const toRequest = (r: Row): AccessRequest => ({
   createdAt: r.created_at,
   handledAt: r.handled_at ?? null,
   email: r.email ?? null,
+  listingRestaurantId: r.listing_restaurant_id ?? null,
+  listingName: r.listing_name ?? null,
 });
 
 /** Demandes, plus récentes d'abord ; « pending » par défaut. */

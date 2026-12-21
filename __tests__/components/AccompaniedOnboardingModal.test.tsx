@@ -161,3 +161,15 @@ describe('préremplissage depuis Twenty', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+
+it('fiche non partenaire liée : rappel affiché et identifiant de la fiche transmis', async () => {
+  (inviteRestaurantOwnerAction as jest.Mock).mockResolvedValue(invitation);
+  render(<AccompaniedOnboardingModal onClose={jest.fn()} listing={{ id: 'lst-1', name: 'Le Bistrot' }} />);
+  expect(screen.getByText(/Invitation liée à la fiche « Le Bistrot »/)).toBeTruthy();
+  // La fiche est la source du préremplissage : pas de choix d'une fiche Twenty.
+  expect(screen.queryByLabelText('Fiche Twenty (facultatif)')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Adresse e-mail du restaurateur'), { target: { value: 'a@test.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Créer le lien' }));
+  await waitFor(() => expect(screen.getByLabelText('Lien d’inscription')).toBeTruthy());
+  expect(inviteRestaurantOwnerAction).toHaveBeenCalledWith('a@test.com', 'accompanied', undefined, 'lst-1');
+});

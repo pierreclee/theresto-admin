@@ -28,6 +28,7 @@ import {
   Inbox,
   Ban,
   ShieldAlert,
+  MapPinned,
   X,
 } from 'lucide-react';
 
@@ -35,6 +36,7 @@ const routes: { href: string; label: string; icon: React.ElementType; exact?: bo
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard, exact: true },
   { href: '/approvals', label: 'Approbations', icon: Clock, badge: true },
   { href: '/restaurants', label: 'Restaurants', icon: Store },
+  { href: '/listings', label: 'Fiches non partenaires', icon: MapPinned },
   { href: '/access-requests', label: 'Demandes d’espace', icon: Inbox },
   { href: '/users', label: 'Utilisateurs', icon: Users },
   { href: '/blocked-customers', label: 'Clients bloqués', icon: Ban },

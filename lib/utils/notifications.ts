@@ -64,6 +64,12 @@ export function notificationTitle(
       return `${n} ${plural(n, 'effacement RGPD bloqué', 'effacements RGPD bloqués')}`;
     case 'new_accounts':
       return `${n} ${plural(n, 'nouveau compte', 'nouveaux comptes')}`;
+    case 'listing_removal':
+      // Un élément par fiche (nom dans restaurantName), count = demandes en attente.
+      return `${n} ${plural(n, 'demande de retrait de fiche', 'demandes de retrait de fiche')}`;
+    case 'listing_ratings_stale':
+      // Agrégat du mois : fiches dont un relevé de note a plus de 6 mois.
+      return `${n} ${plural(n, 'fiche aux notes à mettre à jour', 'fiches aux notes à mettre à jour')}`;
     default:
       return 'Élément à traiter';
   }
@@ -108,7 +114,8 @@ export function relativeTime(iso: string | null, now: number = Date.now()): stri
 /**
  * Ancienneté affichée sous le titre. Pour les signalements à traiter, la date du flux est celle du
  * plus récent (le flux ne donne pas le plus ancien) : on le dit, sans laisser croire que c'est
- * l'ancienneté de la file. Pour les contestations, c'est la plus ancienne encore ouverte.
+ * l'ancienneté de la file. Pour les contestations, c'est la plus ancienne encore ouverte ; pour
+ * les retraits de fiche, la demande la plus récente ; pour les notes, le relevé le plus ancien.
  */
 export function notificationWhen(
   item: Pick<NotificationItem, 'kind' | 'occurredAt'>,
@@ -118,6 +125,9 @@ export function notificationWhen(
   if (!when) return null;
   if (item.kind === 'content_report') return `dernier signalement ${when}`;
   if (item.kind === 'moderation_appeal') return `plus ancienne ${when}`;
+  // Retrait : date de la demande en attente la plus récente de la fiche.
+  if (item.kind === 'listing_removal') return `dernière demande ${when}`;
+  if (item.kind === 'listing_ratings_stale') return `relevé le plus ancien ${when}`;
   return when;
 }
 

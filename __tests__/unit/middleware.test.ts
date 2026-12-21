@@ -16,6 +16,11 @@ describe('middleware : CSP à nonce par requête (RGPD lot 7, D13)', () => {
     expect(response.headers.get('x-middleware-request-content-security-policy')).toBe(csp);
   });
 
+  it('autorise les suggestions d’adresse de la Géoplateforme (saisie des fiches)', () => {
+    const csp = run().headers.get('Content-Security-Policy') ?? '';
+    expect(csp).toMatch(/connect-src [^;]*https:\/\/data\.geopf\.fr/);
+  });
+
   it('un nonce différent à chaque requête', () => {
     expect(run().headers.get('x-middleware-request-x-nonce'))
       .not.toBe(run().headers.get('x-middleware-request-x-nonce'));

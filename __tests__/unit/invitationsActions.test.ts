@@ -138,6 +138,43 @@ describe('inviteRestaurantOwnerAction', () => {
   });
 });
 
+describe('inviteRestaurantOwnerAction : fiche non partenaire liée', () => {
+  const LISTING = '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+
+  it('fiche passée : listingRestaurantId dans le corps (avec ou sans fiche Twenty)', async () => {
+    invoke.mockResolvedValue({ data: { data: invitation }, error: null });
+    await inviteRestaurantOwnerAction('a@test.com', 'email', undefined, LISTING);
+    expect(invoke).toHaveBeenCalledWith('admin-onboarding', {
+      body: { action: 'createRestaurantInvitation', email: 'a@test.com', mode: 'email', listingRestaurantId: LISTING },
+    });
+    invoke.mockClear();
+    await inviteRestaurantOwnerAction('a@test.com', 'accompanied', { twentyCompanyId: COMPANY_ID, photoConsent: false }, LISTING);
+    expect(invoke).toHaveBeenCalledWith('admin-onboarding', {
+      body: {
+        action: 'createRestaurantInvitation', email: 'a@test.com', mode: 'accompanied',
+        twentyCompanyId: COMPANY_ID, photoConsent: false, listingRestaurantId: LISTING,
+      },
+    });
+  });
+
+  it('identifiant de fiche mal formé : refusé sans appel (jamais d’invitation sans la fiche voulue)', async () => {
+    const result = await inviteRestaurantOwnerAction('a@test.com', 'email', undefined, 'pas-un-uuid');
+    expect(result).toEqual({ ok: false, code: 'invalid-argument', error: 'Fiche invalide.' });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('fiche qui n’est plus listée : refus de l’Edge Function rendu tel quel', async () => {
+    invoke.mockResolvedValue({
+      data: null,
+      error: httpError(412, { error: { code: 'failed-precondition', message: "Cette fiche n'est plus une fiche non partenaire." } }),
+    });
+    const result = await inviteRestaurantOwnerAction('a@test.com', 'email', undefined, LISTING);
+    expect(result).toEqual({
+      ok: false, code: 'failed-precondition', error: "Cette fiche n'est plus une fiche non partenaire.",
+    });
+  });
+});
+
 describe('searchTwentyCompaniesAction', () => {
   it('requête nettoyée, fiches lues défensivement', async () => {
     invoke.mockResolvedValue({
