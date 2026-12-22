@@ -55,6 +55,7 @@ import {
   listingAudienceAction, listingAudienceRankingAction, listListingRemovalsAction, listListingsAction,
   listStaleListingRatingsAction, mergeListingAction, releaseClaimedListingAction, saveListingAction,
   saveListingMenuAction, createListingUploadAction, confirmListingUploadAction, searchPartnerRestaurantsAction,
+  replaceListingPhotoAction,
 } from '@/lib/actions/listings';
 
 const RID = '11111111-2222-4333-8444-555555555555';
@@ -395,5 +396,76 @@ describe('dépôt des fichiers par URL signée', () => {
   it('fichier absent du bucket : not-found', async () => {
     download.mockResolvedValue({ data: null, error: { message: 'Object not found' } });
     expect(await confirmListingUploadAction(RID, MENU_PATH)).toMatchObject({ ok: false, code: 'not-found' });
+  });
+});
+
+describe('replaceListingPhotoAction', () => {
+  const PUB = 'https://abc.supabase.co/storage/v1/object/public/restaurant-images/';
+  const oldPath = `restaurants/${RID}/listing/aaaaaaaa-1111-4111-8111-111111111111.jpg`;
+  const newPath = `restaurants/${RID}/listing/bbbbbbbb-2222-4222-8222-222222222222.webp`;
+  const other = `${PUB}restaurants/${RID}/listing/cccccccc-3333-4333-8333-333333333333.png`;
+  const row = (patch: Record<string, unknown> = {}) => {
+    tables.restaurants = { data: { id: RID, approval_status: 'listed', main_photo_url: other, photo_urls: [other, PUB + oldPath], ...patch }, error: null };
+  };
+  const call = (patch: Record<string, unknown> = {}) => replaceListingPhotoAction({
+    restaurantId: RID, slot: 'extra', index: 1, oldUrl: PUB + oldPath, newPath, ...patch,
+  } as Parameters<typeof replaceListingPhotoAction>[0]);
+
+  it('remplace l’URL au même rang par la seule clé photo_urls, journal avant l’écriture', async () => {
+    row();
+    expect(await call()).toEqual({ ok: true, data: { publicUrl: PUB + newPath } });
+    expect(rpc).toHaveBeenCalledWith('admin_upsert_listing', {
+      p_listing: { id: RID, photo_urls: [other, PUB + newPath] }, ...ADMIN,
+    });
+    expect(logged()).toEqual([expect.objectContaining({
+      action: 'optimize_listing_photo', target_type: 'restaurant', target_id: RID,
+      details: { slot: 'extra', index: 1, path: newPath, previousPath: oldPath },
+    })]);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('photo principale : seule la clé main_photo_url', async () => {
+    row({ main_photo_url: PUB + oldPath });
+    await call({ slot: 'main', index: 0 });
+    expect(rpc).toHaveBeenCalledWith('admin_upsert_listing', { p_listing: { id: RID, main_photo_url: PUB + newPath }, ...ADMIN });
+  });
+
+  it('fiche modifiée entre-temps : conflict, rien d’écrit', async () => {
+    row({ photo_urls: [PUB + oldPath, other] });
+    expect(await call()).toMatchObject({ ok: false, code: 'conflict' });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it('fiche partenaire ou retirée : not-listed, rien d’écrit', async () => {
+    row({ approval_status: 'approved' });
+    expect(await call()).toMatchObject({ ok: false, code: 'not-listed' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('sans TOTP récent : mfa-required, ni lecture ni écriture', async () => {
+    oldTotp();
+    row();
+    expect(await call()).toMatchObject({ ok: false, code: 'mfa-required' });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(queries).toHaveLength(0);
+  });
+
+  it.each([
+    ['chemin d’une autre fiche', { newPath: `restaurants/${PID}/listing/bbbbbbbb-2222-4222-8222-222222222222.webp` }],
+    ['chemin d’une carte', { newPath: `${RID}/bbbbbbbb-2222-4222-8222-222222222222.webp` }],
+    ['rang invalide', { index: -1 }],
+    ['photo principale à un rang', { slot: 'main', index: 2 }],
+  ])('%s : refusé', async (_label, patch) => {
+    row();
+    expect(await call(patch)).toMatchObject({ ok: false, code: 'invalid-argument' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('journal impossible : refusé, rien d’écrit', async () => {
+    row();
+    insert.mockResolvedValue({ error: { message: 'x' } });
+    expect(await call()).toMatchObject({ ok: false });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

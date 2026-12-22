@@ -13,6 +13,7 @@ import { hasRecentTotp, MFA_REQUIRED_CODE, RECENT_MFA_REQUIRED_MESSAGE } from '@
 import { invokeEdgeFunction } from '@/lib/supabase/invokeFunction';
 import type { ActionResult } from '@/lib/supabase/invokeFunction';
 import { validateListingInput } from '@/lib/listings/listingRules';
+import { replacePhotoAtSlot, type PhotoSlot } from '@/lib/listings/photoOptimization';
 import type {
   AudienceDays, AudienceRankingRow, AudienceSummary, Listing, ListingClaim, ListingFileKind, ListingInput,
   ListingRemovalRequest, ListingRemovalStatus, StaleListingRatings,
@@ -412,4 +413,64 @@ export async function confirmListingUploadAction(restaurantId: string, path: str
     details: { kind: parsed.kind, path, removed: !removeError },
   });
   return invalid(`Fichier refusé : son contenu ne correspond pas au format annoncé (${rules.label}).`);
+}
+
+// ── Photos recompressées (page « Optimiser les photos ») ─────────────────────────────
+// La nouvelle photo est déposée par le chemin habituel (createListingUploadAction, puis
+// confirmListingUploadAction), jamais en remplacement d'un fichier. Seule l'URL de la fiche
+// change, au même rang, par admin_upsert_listing avec la seule clé de la photo (les autres
+// champs ne sont pas envoyés : gardés). L'ancien fichier reste dans le bucket : aucune action
+// admin ne supprime un fichier de fiche (il part au retrait de la fiche ou à sa clôture).
+
+/**
+ * Remplace la photo `oldUrl` (photo principale, ou rang `index` de photo_urls) par la photo
+ * déposée au chemin `newPath`. TOTP de moins de 5 min. Fiche qui n'est plus `listed` :
+ * not-listed ; photo qui n'est plus à ce rang (fiche modifiée entre-temps) : conflict, rien
+ * d'écrit. Journal optimize_listing_photo (identifiants et chemins seulement) écrit avant,
+ * en plus de upsert_listing écrit par la RPC.
+ */
+export async function replaceListingPhotoAction(input: {
+  restaurantId: string; slot: PhotoSlot; index: number; oldUrl: string; newPath: string;
+}): Promise<ActionResult<{ publicUrl: string }>> {
+  const admin = await requireAdmin();
+  const { restaurantId, slot, index, oldUrl, newPath } = input ?? ({} as typeof input);
+  if (typeof restaurantId !== 'string' || !UUID_RE.test(restaurantId)) return invalid('Fiche introuvable.');
+  if ((slot !== 'main' && slot !== 'extra') || !Number.isInteger(index) || index < 0 || index >= 20
+      || (slot === 'main' && index !== 0) || typeof oldUrl !== 'string' || !oldUrl || oldUrl.length > 1000
+      || typeof newPath !== 'string') {
+    return invalid('Photo invalide.');
+  }
+  const parsed = parseListingFilePath(restaurantId, newPath);
+  if (!parsed || parsed.kind !== 'photo') return invalid('Photo invalide.');
+  const mfa = await recentMfa(); if (mfa) return mfa;
+
+  const db = await getAdminClient();
+  const id = restaurantId.toLowerCase();
+  const { data: row, error } = await db.from('restaurants')
+    .select('id, approval_status, main_photo_url, photo_urls').eq('id', id).maybeSingle();
+  if (error || !row) return dbFailure('replaceListingPhotoAction', error ?? { code: 'PT404' });
+  const current = row as { approval_status?: string; main_photo_url: string | null; photo_urls: string[] | null };
+  if (current.approval_status !== 'listed') return { ok: false, code: 'not-listed', error: NOT_LISTED_MESSAGE };
+
+  const publicUrl = db.storage.from(FILE_RULES.photo.bucket).getPublicUrl(newPath).data.publicUrl;
+  const next = replacePhotoAtSlot(
+    { mainPhotoUrl: current.main_photo_url, photoUrls: current.photo_urls }, slot, index, oldUrl, publicUrl,
+  );
+  if (!next) return { ok: false, code: 'conflict', error: 'Fiche modifiée entre-temps : photo sautée.' };
+
+  const marker = '/storage/v1/object/public/restaurant-images/';
+  const previousPath = oldUrl.includes(marker) ? oldUrl.slice(oldUrl.indexOf(marker) + marker.length) : null;
+  if (!(await logAdminAction(admin, {
+    action: 'optimize_listing_photo',
+    targetType: 'restaurant',
+    targetId: id,
+    // Chemins du bucket (identifiants tirés par l'admin), aucune donnée personnelle.
+    details: { slot, index, path: newPath, previousPath },
+  }))) {
+    return adminLogRefusal(ADMIN_LOG_WRITE_FAILED_MESSAGE);
+  }
+  const p = 'mainPhotoUrl' in next ? { main_photo_url: next.mainPhotoUrl } : { photo_urls: next.photoUrls };
+  const { error: writeError } = await db.rpc('admin_upsert_listing', { p_listing: { id, ...p }, ...actor(admin) });
+  if (writeError) return dbFailure('replaceListingPhotoAction', writeError);
+  return { ok: true, data: { publicUrl } };
 }
