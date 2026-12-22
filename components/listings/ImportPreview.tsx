@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Table } from '@/components/shared/Table';
 import { Badge } from '@/components/shared/Badge';
+import { ImportRowEditor } from '@/components/listings/ImportRowEditor';
 import {
   importableCount, type ImportAction, type ImportAnalysis, type ImportRow,
 } from '@/lib/listings/listingImport';
@@ -32,6 +33,13 @@ const FILTERS: { value: ImportAction | 'all'; label: string }[] = [
 
 type PreviewRow = ImportRow & { key: number };
 
+/** Correction des lignes invalides dans le CSV gardé par la page (absent : aperçu en lecture seule). */
+export interface ImportPreviewEditor {
+  header: string[];
+  cellOf: (line: number, column: string) => string | null;
+  onCommit: (line: number, column: string, value: string) => void;
+}
+
 function positionLabel(row: ImportRow): string {
   if (typeof row.latitude === 'number' && typeof row.longitude === 'number') return 'Position trouvée';
   // Ref déjà connue sans coordonnées dans le fichier : la fiche garde sa position.
@@ -43,16 +51,23 @@ function positionLabel(row: ImportRow): string {
 
 /**
  * Aperçu d'une analyse de listing-import : compteurs, lignes filtrables par action, erreurs
- * (rouge) et avertissements (orange), bouton d'import des lignes à créer ou à mettre à jour.
+ * (rouge) et avertissements (orange), champs de correction sous les erreurs d'une ligne
+ * invalide, bouton d'import des lignes à créer ou à mettre à jour. [locked] : le fichier a
+ * changé depuis l'analyse, l'import attend une nouvelle analyse (le CSV importé doit être
+ * celui qui a été vu).
  */
 export function ImportPreview({
   analysis,
   onImport,
   busy,
+  editor,
+  locked,
 }: {
   analysis: ImportAnalysis;
   onImport: () => void;
   busy?: boolean;
+  editor?: ImportPreviewEditor;
+  locked?: boolean;
 }) {
   const [filter, setFilter] = useState<ImportAction | 'all'>('all');
   const rows = useMemo<PreviewRow[]>(
@@ -108,7 +123,8 @@ export function ImportPreview({
         <button
           type="button"
           onClick={onImport}
-          disabled={busy || importable === 0}
+          disabled={busy || locked || importable === 0}
+          title={locked ? 'Relancez l’analyse avant d’importer.' : undefined}
           className="px-4 py-2 text-sm font-medium text-white bg-[#FF6B35] hover:bg-[#e85d2a] rounded-lg disabled:opacity-40"
         >
           {`Importer ${importable} fiche${importable > 1 ? 's' : ''}`}
@@ -143,6 +159,16 @@ export function ImportPreview({
                 <div className="space-y-0.5 text-xs">
                   {row.errors.map((e) => <p key={`e-${e}`} className="text-red-600">{e}</p>)}
                   {row.warnings.map((w) => <p key={`w-${w}`} className="text-orange-600">{w}</p>)}
+                  {editor && row.action === 'invalid' && (
+                    <ImportRowEditor
+                      line={row.line}
+                      errors={row.errors}
+                      header={editor.header}
+                      cellOf={(column) => editor.cellOf(row.line, column)}
+                      onCommit={(column, value) => editor.onCommit(row.line, column, value)}
+                      disabled={busy}
+                    />
+                  )}
                   {row.errors.length === 0 && row.warnings.length === 0 && <span className="text-gray-300">—</span>}
                 </div>
               ),

@@ -53,3 +53,63 @@ it('erreurs du fichier : affichées, pas de bouton d’import', () => {
   expect(screen.getByText('Colonne inconnue : prix')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Importer/ })).not.toBeInTheDocument();
 });
+
+describe('correction des lignes invalides', () => {
+  const invalid: ImportAnalysis = {
+    fileErrors: [],
+    rows: [
+      analysis.rows[0],
+      {
+        line: 3, ref: 'ROU-002', name: 'Le Quai', action: 'invalid',
+        errors: ['nb_avis_google : entier positif', "ligne : plus de colonnes que l'en-tête", 'date_releve : obligatoire avec une note'],
+        warnings: [], latitude: null, longitude: null,
+      },
+    ],
+    counts: { create: 1, update: 0, blocked: 0, invalid: 1 },
+  };
+  const cells: Record<string, string> = { nb_avis_google: '1,2 k' };
+
+  it('un champ par colonne citée, prérempli ; colonne absente du fichier signalée', () => {
+    const onCommit = jest.fn();
+    render(
+      <ImportPreview
+        analysis={invalid}
+        onImport={jest.fn()}
+        editor={{ header: ['ref', 'nb_avis_google'], cellOf: (_l, c) => cells[c] ?? '', onCommit }}
+      />,
+    );
+    const field = screen.getByLabelText('nb_avis_google, ligne 3') as HTMLInputElement;
+    expect(field.value).toBe('1,2 k');
+    expect(field.placeholder).toBe('1234');
+    expect(screen.getByText('Ajoutez la colonne date_releve au fichier.')).toBeInTheDocument();
+    // Ligne valide : aucun champ.
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+
+    fireEvent.change(field, { target: { value: '1 234' } });
+    fireEvent.blur(field);
+    expect(onCommit).toHaveBeenCalledWith(3, 'nb_avis_google', '1234');
+  });
+
+  it('valeur inchangée : rien n’est écrit', () => {
+    const onCommit = jest.fn();
+    render(
+      <ImportPreview
+        analysis={invalid}
+        onImport={jest.fn()}
+        editor={{ header: ['nb_avis_google'], cellOf: (_l, c) => cells[c] ?? '', onCommit }}
+      />,
+    );
+    fireEvent.blur(screen.getByLabelText('nb_avis_google, ligne 3'));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('fichier modifié depuis l’analyse : import désactivé', () => {
+    render(<ImportPreview analysis={analysis} onImport={jest.fn()} locked />);
+    expect(screen.getByRole('button', { name: 'Importer 1 fiche' })).toBeDisabled();
+  });
+
+  it('sans éditeur : aucune saisie', () => {
+    render(<ImportPreview analysis={invalid} onImport={jest.fn()} />);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+});
