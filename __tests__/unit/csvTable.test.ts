@@ -8,7 +8,7 @@ import { parseCsvTable, serializeCsvTable } from '@/lib/listings/csvTable';
 
 describe('parseCsvTable (comme scanCsv)', () => {
   it('point-virgule, BOM, CRLF', () => {
-    const t = parseCsvTable('﻿ref;nom\r\nA;Le Quai\r\nB;Chez Paul\r\n');
+    const t = parseCsvTable('\uFEFFref;nom\r\nA;Le Quai\r\nB;Chez Paul\r\n');
     expect(t.rows).toEqual([['ref', 'nom'], ['A', 'Le Quai'], ['B', 'Chez Paul']]);
     expect(t.lines).toEqual([1, 2, 3]);
     expect(t.unclosedLine).toBeNull();
@@ -57,7 +57,7 @@ describe('serializeCsvTable', () => {
   });
 
   it('relecture d’un fichier d’Excel (BOM, CRLF) puis réécriture : mêmes cellules', () => {
-    const excel = '﻿ref;nom\r\nROU-001;"Bar ""Le Quai"""\r\n\r\nROU-002;"12 rue X;\r\nRouen"\r\n';
+    const excel = '\uFEFFref;nom\r\nROU-001;"Bar ""Le Quai"""\r\n\r\nROU-002;"12 rue X;\r\nRouen"\r\n';
     const first = parseCsvTable(excel);
     expect(parseCsvTable(serializeCsvTable(first.rows)).rows).toEqual(first.rows);
   });

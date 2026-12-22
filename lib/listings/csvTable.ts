@@ -14,7 +14,7 @@ export interface CsvTable {
 /** CSV à point-virgule (RFC 4180 : guillemets doublés), BOM et fins de ligne CRLF. Le mode
  *  guillemets ne s'ouvre qu'en début de cellule ; ailleurs un guillemet est un caractère ordinaire. */
 export function parseCsvTable(text: string): CsvTable {
-  const src = text.replace(/^﻿/, '');
+  const src = text.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   const lines: number[] = [];
   let row: string[] = [];
