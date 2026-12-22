@@ -73,8 +73,14 @@ export function ImportPreview({
   const rows = useMemo<PreviewRow[]>(
     () => analysis.rows
       .filter((r) => filter === 'all' || r.action === filter)
-      .map((r) => ({ ...r, key: r.line })),
-    [analysis.rows, filter],
+      // Ligne invalide : l'Edge Function ne renvoie ni ref ni nom ; on les lit dans le fichier.
+      .map((r) => ({
+        ...r,
+        ref: r.ref ?? (editor?.cellOf(r.line, 'ref') || null),
+        name: r.name ?? (editor?.cellOf(r.line, 'nom') || null),
+        key: r.line,
+      })),
+    [analysis.rows, filter, editor],
   );
 
   if (analysis.fileErrors.length) {

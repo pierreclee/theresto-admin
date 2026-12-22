@@ -113,3 +113,24 @@ describe('correction des lignes invalides', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });
+
+it('ligne invalide sans ref ni nom renvoyés : lus dans le fichier', () => {
+  const noIdentity: ImportAnalysis = {
+    fileErrors: [],
+    rows: [{
+      line: 4, ref: null, name: null, action: 'invalid', errors: ['telephone : numéro invalide'],
+      warnings: [], latitude: null, longitude: null,
+    }],
+    counts: { create: 0, update: 0, blocked: 0, invalid: 1 },
+  };
+  const file: Record<string, string> = { ref: 'ROU-004', nom: 'Café crème', telephone: '' };
+  render(
+    <ImportPreview
+      analysis={noIdentity}
+      onImport={jest.fn()}
+      editor={{ header: ['ref', 'nom', 'telephone'], cellOf: (_l, c) => file[c] ?? '', onCommit: jest.fn() }}
+    />,
+  );
+  expect(screen.getByText('ROU-004')).toBeInTheDocument();
+  expect(screen.getByText('Café crème')).toBeInTheDocument();
+});
