@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { MapPin, X } from 'lucide-react';
-import { CUISINES, validateListingInput } from '@/lib/listings/listingRules';
+import { CUISINE_LABELS, CUISINES, validateListingInput } from '@/lib/listings/listingRules';
 import {
   emptyListingFormValues,
   formValuesToInput,
@@ -21,9 +21,8 @@ import { RatingsEditor } from '@/components/listings/RatingsEditor';
 const inputClass = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/20 disabled:bg-gray-50 disabled:text-gray-500';
 const TYPE_LABELS: Record<EstablishmentType, string> = { restaurant: 'Restaurant', bar: 'Bar', hybrid: 'Restaurant et bar' };
 
-function cuisineLabel(c: string): string {
-  const t = c.replace(/_/g, ' ');
-  return t.charAt(0).toUpperCase() + t.slice(1);
+function cuisineLabel(c: (typeof CUISINES)[number]): string {
+  return CUISINE_LABELS[c];
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {

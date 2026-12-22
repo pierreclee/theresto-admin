@@ -27,7 +27,23 @@ export const CUISINES = [
   'française', 'italienne', 'japonaise', 'chinoise', 'indienne', 'thaïlandaise', 'mexicaine',
   'libanaise', 'vietnamienne', 'coréenne', 'grecque', 'espagnole', 'portugaise', 'marocaine',
   'turque', 'américaine', 'brésilienne', 'africaine', 'fusion', 'végétarienne', 'fruits_de_mer', 'grill',
+  'méditerranéenne', 'café', 'brunch', 'asiatique', 'taïwanaise', 'tibétaine', 'barbecue', 'pakistanaise',
+  'latino_américaine', 'afghane', 'hawaïenne', 'moyen_orientale', 'malaisienne', 'éthiopienne', 'britannique',
 ] as const;
+
+/** Libellés de l'App (FilterOptions.cuisines, filter_options.dart), à garder identiques. */
+export const CUISINE_LABELS: Record<(typeof CUISINES)[number], string> = {
+  française: 'Française', italienne: 'Italienne', japonaise: 'Japonaise', chinoise: 'Chinoise',
+  indienne: 'Indienne', thaïlandaise: 'Thaïlandaise', mexicaine: 'Mexicaine', libanaise: 'Libanaise',
+  vietnamienne: 'Vietnamienne', coréenne: 'Coréenne', grecque: 'Grecque', espagnole: 'Espagnole',
+  portugaise: 'Portugaise', marocaine: 'Marocaine', turque: 'Turque', américaine: 'Américaine',
+  brésilienne: 'Brésilienne', africaine: 'Africaine', fusion: 'Fusion', végétarienne: 'Végétarienne',
+  fruits_de_mer: 'Fruits de mer', grill: 'Grill', méditerranéenne: 'Méditerranéenne', café: 'Café',
+  brunch: 'Brunch', asiatique: 'Asiatique', taïwanaise: 'Taïwanaise', tibétaine: 'Tibétaine',
+  barbecue: 'Barbecue', pakistanaise: 'Pakistanaise', latino_américaine: 'Latino-américaine',
+  afghane: 'Afghane', hawaïenne: 'Hawaïenne', moyen_orientale: 'Moyen-orientale', malaisienne: 'Malaisienne',
+  éthiopienne: 'Éthiopienne', britannique: 'Britannique',
+};
 
 const ESTABLISHMENT_TYPES = ['restaurant', 'bar', 'hybrid'];
 const WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];

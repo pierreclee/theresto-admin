@@ -63,11 +63,12 @@ it('suggestion choisie : adresse, position et cuisines envoyées', async () => {
   expect(screen.getByText(/Position : 49.44130, 1.08930/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Téléphone'), { target: { value: '02 35 00 00 01' } });
   fireEvent.click(screen.getByLabelText('Japonaise'));
+  fireEvent.click(screen.getByLabelText('Latino-américaine'));
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
   await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   expect(onSubmit.mock.calls[0][0]).toMatchObject({
     name: 'Le Petit Bouchon', address: suggestion.label, latitude: 49.4413, longitude: 1.0893,
-    phone: '02 35 00 00 01', cuisines: ['japonaise'], establishmentType: 'restaurant', ratings: [],
+    phone: '02 35 00 00 01', cuisines: ['japonaise', 'latino_américaine'], establishmentType: 'restaurant', ratings: [],
   });
   // Création : horaires non renseignés non envoyés (défaut de la base), pas d'id.
   expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('openingHours');
