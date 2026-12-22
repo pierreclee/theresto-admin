@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { MapPin, X } from 'lucide-react';
-import { CUISINES, validateListingInput } from '@/lib/listings/listingRules';
+import { CUISINE_LABELS, CUISINES, validateListingInput } from '@/lib/listings/listingRules';
 import {
   emptyListingFormValues,
   formValuesToInput,
@@ -13,6 +13,7 @@ import {
 } from '@/lib/listings/listingFormValues';
 import { ADDRESS_MIN_LENGTH, searchAddressGeoplateforme, type AddressSuggestion, type SearchAddress } from '@/lib/listings/addressSearch';
 import type { uploadListingFile } from '@/lib/listings/uploadListingFile';
+import type { prepareListingFile } from '@/lib/listings/compressImage';
 import type { Listing, ListingInput } from '@/lib/types/listings';
 import { ListingFileField } from '@/components/listings/ListingFileField';
 import { OpeningHoursEditor } from '@/components/listings/OpeningHoursEditor';
@@ -21,9 +22,8 @@ import { RatingsEditor } from '@/components/listings/RatingsEditor';
 const inputClass = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/20 disabled:bg-gray-50 disabled:text-gray-500';
 const TYPE_LABELS: Record<EstablishmentType, string> = { restaurant: 'Restaurant', bar: 'Bar', hybrid: 'Restaurant et bar' };
 
-function cuisineLabel(c: string): string {
-  const t = c.replace(/_/g, ' ');
-  return t.charAt(0).toUpperCase() + t.slice(1);
+function cuisineLabel(c: (typeof CUISINES)[number]): string {
+  return CUISINE_LABELS[c];
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -46,6 +46,7 @@ function TextField({
   placeholder,
   inputMode,
   autoComplete = 'off',
+  hint,
 }: {
   label: string;
   value: string;
@@ -54,8 +55,11 @@ function TextField({
   placeholder?: string;
   inputMode?: 'text' | 'tel' | 'email' | 'url';
   autoComplete?: string;
+  /** Aide affichée sous le champ, reliée par aria-describedby. */
+  hint?: string;
 }) {
   const id = useId();
+  const hintId = useId();
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="block text-xs font-medium text-gray-600 mb-1.5">{label}</label>
@@ -66,9 +70,11 @@ function TextField({
         inputMode={inputMode}
         autoComplete={autoComplete}
         placeholder={placeholder}
+        aria-describedby={hint ? hintId : undefined}
         onChange={(e) => onChange(e.target.value)}
         className={inputClass}
       />
+      {hint && <p id={hintId} className="mt-1 text-xs text-gray-500">{hint}</p>}
     </div>
   );
 }
@@ -76,7 +82,8 @@ function TextField({
 /**
  * Saisie d'une fiche non partenaire (création ou modification). Les règles sont celles de
  * validateListingInput (puis de la base) : nom, adresse choisie dans les suggestions de la
- * Géoplateforme (position), téléphone obligatoires ; liens https. Photos et carte : déposées
+ * Géoplateforme (position) obligatoires ; téléphone facultatif (certains restaurants n'en ont
+ * pas), vérifié s'il est rempli ; liens https. Photos et carte : déposées
  * seulement une fois la fiche créée (`restaurantId`). `readOnly` : fiche qui n'est plus `listed`.
  */
 export function ListingForm({
@@ -86,6 +93,7 @@ export function ListingForm({
   onSubmit,
   searchAddress = searchAddressGeoplateforme,
   upload,
+  prepare,
   submitLabel = 'Enregistrer',
 }: {
   initial?: Listing;
@@ -95,6 +103,8 @@ export function ListingForm({
   onSubmit: (input: ListingInput) => unknown;
   searchAddress?: SearchAddress;
   upload?: typeof uploadListingFile;
+  /** Réduction d'une image avant l'envoi (défaut : prepareListingFile). */
+  prepare?: typeof prepareListingFile;
   submitLabel?: string;
 }) {
   const [values, setValues] = useState<ListingFormValues>(() => (initial ? listingToFormValues(initial) : emptyListingFormValues()));
@@ -301,7 +311,15 @@ export function ListingForm({
 
         <Section title="Contact">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <TextField label="Téléphone" value={values.phone} onChange={(v) => set('phone', v)} type="tel" inputMode="tel" placeholder="02 35 00 00 00" />
+            <TextField
+              label="Téléphone"
+              value={values.phone}
+              onChange={(v) => set('phone', v)}
+              type="tel"
+              inputMode="tel"
+              placeholder="02 35 00 00 00"
+              hint="Laisser vide si le restaurant n'a pas de téléphone."
+            />
             <TextField label="E-mail" value={values.email} onChange={(v) => set('email', v)} type="email" inputMode="email" />
             <TextField label="Site web" value={values.websiteUrl} onChange={(v) => set('websiteUrl', v)} type="url" inputMode="url" placeholder="https://" />
           </div>
@@ -333,6 +351,7 @@ export function ListingForm({
               onChange={(v) => set('menuFilePath', v)}
               disabled={readOnly}
               upload={upload}
+              prepare={prepare}
             />
           </div>
         </Section>
@@ -346,6 +365,7 @@ export function ListingForm({
             onChange={(v) => set('mainPhotoUrl', v)}
             disabled={readOnly}
             upload={upload}
+            prepare={prepare}
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {extraPhotos.map((url, i) => (
@@ -358,6 +378,7 @@ export function ListingForm({
                 onChange={(v) => set('photoUrls', v ? extraPhotos.map((x, k) => (k === i ? v : x)) : extraPhotos.filter((_, k) => k !== i))}
                 disabled={readOnly}
                 upload={upload}
+                prepare={prepare}
               />
             ))}
             {restaurantId && !readOnly && extraPhotos.length < MAX_EXTRA_PHOTOS && (
@@ -369,6 +390,7 @@ export function ListingForm({
                 value={null}
                 onChange={(v) => v && set('photoUrls', [...extraPhotos, v])}
                 upload={upload}
+                prepare={prepare}
               />
             )}
           </div>

@@ -27,7 +27,23 @@ export const CUISINES = [
   'française', 'italienne', 'japonaise', 'chinoise', 'indienne', 'thaïlandaise', 'mexicaine',
   'libanaise', 'vietnamienne', 'coréenne', 'grecque', 'espagnole', 'portugaise', 'marocaine',
   'turque', 'américaine', 'brésilienne', 'africaine', 'fusion', 'végétarienne', 'fruits_de_mer', 'grill',
+  'méditerranéenne', 'café', 'brunch', 'asiatique', 'taïwanaise', 'tibétaine', 'barbecue', 'pakistanaise',
+  'latino_américaine', 'afghane', 'hawaïenne', 'moyen_orientale', 'malaisienne', 'éthiopienne', 'britannique',
 ] as const;
+
+/** Libellés de l'App (FilterOptions.cuisines, filter_options.dart), à garder identiques. */
+export const CUISINE_LABELS: Record<(typeof CUISINES)[number], string> = {
+  française: 'Française', italienne: 'Italienne', japonaise: 'Japonaise', chinoise: 'Chinoise',
+  indienne: 'Indienne', thaïlandaise: 'Thaïlandaise', mexicaine: 'Mexicaine', libanaise: 'Libanaise',
+  vietnamienne: 'Vietnamienne', coréenne: 'Coréenne', grecque: 'Grecque', espagnole: 'Espagnole',
+  portugaise: 'Portugaise', marocaine: 'Marocaine', turque: 'Turque', américaine: 'Américaine',
+  brésilienne: 'Brésilienne', africaine: 'Africaine', fusion: 'Fusion', végétarienne: 'Végétarienne',
+  fruits_de_mer: 'Fruits de mer', grill: 'Grill', méditerranéenne: 'Méditerranéenne', café: 'Café',
+  brunch: 'Brunch', asiatique: 'Asiatique', taïwanaise: 'Taïwanaise', tibétaine: 'Tibétaine',
+  barbecue: 'Barbecue', pakistanaise: 'Pakistanaise', latino_américaine: 'Latino-américaine',
+  afghane: 'Afghane', hawaïenne: 'Hawaïenne', moyen_orientale: 'Moyen-orientale', malaisienne: 'Malaisienne',
+  éthiopienne: 'Éthiopienne', britannique: 'Britannique',
+};
 
 const ESTABLISHMENT_TYPES = ['restaurant', 'bar', 'hybrid'];
 const WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -79,8 +95,8 @@ const LINK_LABELS: Record<string, string> = {
 
 /**
  * Objet snake_case pour admin_upsert_listing (contrat de listing_write_row : clé absente =
- * valeur gardée, null ou vide = effacée). Nom, adresse, position, téléphone, e-mail et liens
- * toujours écrits ; type, cuisines, quartier, horaires, notes et fichiers seulement s'ils sont
+ * valeur gardée, null ou vide = effacée). Nom, adresse, position, téléphone (null si vide :
+ * facultatif), e-mail et liens toujours écrits ; type, cuisines, quartier, horaires, notes et fichiers seulement s'ils sont
  * fournis.
  */
 export function validateListingInput(input: ListingInput):
@@ -98,8 +114,10 @@ export function validateListingInput(input: ListingInput):
       || Math.abs(input.latitude) > 90 || Math.abs(input.longitude) > 180) {
     return { ok: false, error: 'Position introuvable : choisissez l\'adresse dans la liste.' };
   }
-  const phone = normalizeFrenchPhone(input.phone ?? '');
-  if (!phone) return { ok: false, error: 'Téléphone invalide.' };
+  // Facultatif : certains restaurants n'ont pas de téléphone (vide → null, effacé en base).
+  const phoneRaw = input.phone?.trim() ?? '';
+  const phone = phoneRaw ? normalizeFrenchPhone(phoneRaw) : null;
+  if (phoneRaw && !phone) return { ok: false, error: 'Téléphone invalide.' };
   const email = input.email?.trim().toLowerCase() || null;
   if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
     return { ok: false, error: 'E-mail invalide.' };

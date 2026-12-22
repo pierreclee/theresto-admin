@@ -10,10 +10,13 @@ import type { EdgeFunctionResult } from '@/lib/supabase/edgeFunctionResult';
 // moins de 2 h pour l'analyse, de moins de 5 min pour l'import) et écrit le journal
 // (analyze_listing_import ; import_listings par la RPC admin_apply_listing_import).
 
-/** Colonnes de supabase/functions/_shared/listing-csv.ts (obligatoires puis facultatives), à garder alignées. */
+/**
+ * Colonnes de supabase/functions/_shared/listing-csv.ts (obligatoires puis facultatives), à
+ * garder alignées. Obligatoires : ref, nom, adresse ; telephone est la première facultative.
+ */
 export const LISTING_CSV_COLUMNS = [
-  'ref', 'nom', 'adresse', 'telephone',
-  'latitude', 'longitude', 'email', 'site_web', 'instagram', 'facebook', 'tiktok', 'lien_carte',
+  'ref', 'nom', 'adresse',
+  'telephone', 'latitude', 'longitude', 'email', 'site_web', 'instagram', 'facebook', 'tiktok', 'lien_carte',
   'cuisines', 'type', 'quartier', 'horaires', 'note_google', 'nb_avis_google', 'lien_google',
   'note_tripadvisor', 'nb_avis_tripadvisor', 'lien_tripadvisor', 'date_releve',
 ] as const;

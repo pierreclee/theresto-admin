@@ -6,7 +6,7 @@
  */
 import {
   fixesSummary, normalizeCount, normalizeDate, normalizeLink, normalizeListingCell, normalizeListingCsv,
-  normalizeRating,
+  normalizeOpeningHours, normalizeRating,
 } from '@/lib/listings/csvNormalize';
 
 describe('nombres d’avis', () => {
@@ -97,8 +97,44 @@ describe('liens', () => {
   ])('%s %j laissé tel quel', (column, raw) => expect(normalizeLink(column, raw)).toBeNull());
 });
 
+describe('horaires', () => {
+  it.each([
+    // Cas de Pierre : 24:00 en fin = minuit (00:00), fin < début = passage de minuit.
+    ['mar-jeu 15:00-01:00 ; ven 15:00-24:00 ; sam 14:00-02:00 ; dim 14:00-24:00',
+      'mar-jeu 15:00-01:00 ; ven 15:00-00:00 ; sam 14:00-02:00 ; dim 14:00-00:00'],
+    ['lun-ven 12h-14h30, 19h-22h30 ; sam 19h00-23h', 'lun-ven 12:00-14:30,19:00-22:30 ; sam 19:00-23:00'],
+    ['Lun.-Ven. 9:00-14:00', 'lun-ven 09:00-14:00'],
+    ['LUN 9h – 14h', 'lun 09:00-14:00'],
+    ['sam 19:00—24:00', 'sam 19:00-00:00'],
+    ['lun - ven 12:00 - 14:00 , 19:00 - 22:30;sam 19:00-23:00', 'lun-ven 12:00-14:00,19:00-22:30 ; sam 19:00-23:00'],
+  ])('%j → %j', (raw, expected) => expect(normalizeOpeningHours(raw)).toBe(expected));
+
+  it.each([
+    'lundi 12:00-14:00', // jour en toutes lettres : pas deviné
+    'lun 12-14', // heure sans h ni :
+    'lun 24:00-02:00', // 24:00 en début
+    'lun 00:00-24:00', // fin égale au début
+    'lun 12:00-24:30',
+    'lun 12:00-14:00-16:00',
+    'xyz 12:00-14:00',
+    '',
+  ])('%j laissé tel quel', (raw) => expect(normalizeOpeningHours(raw)).toBeNull());
+
+  it('compté dans les valeurs mises au bon format', () => {
+    const { rows, fixes } = normalizeListingCsv([
+      ['ref', 'horaires'],
+      ['A', 'ven 15:00-24:00'],
+      ['B', 'lun-ven 12:00-14:00'],
+      ['C', 'lundi midi'],
+    ]);
+    expect(rows.map((r) => r[1])).toEqual(['horaires', 'ven 15:00-00:00', 'lun-ven 12:00-14:00', 'lundi midi']);
+    expect(fixes).toEqual({ horaires: 1 });
+    expect(fixesSummary(fixes)).toBe('1 valeur mise au bon format : horaires (1).');
+  });
+});
+
 describe('normalizeListingCell', () => {
-  it('ne touche ni au téléphone, ni aux horaires, ni aux cuisines', () => {
+  it('ne touche ni au téléphone, ni aux cuisines ; horaires déjà bons gardés', () => {
     expect(normalizeListingCell('telephone', '02.35.00.00.01')).toBe('02.35.00.00.01');
     expect(normalizeListingCell('horaires', 'lun-ven 12:00-14:00')).toBe('lun-ven 12:00-14:00');
     expect(normalizeListingCell('cuisines', 'Française')).toBe('Française');

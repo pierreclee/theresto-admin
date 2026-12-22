@@ -3,7 +3,7 @@
  * external_ratings_valid) et que l'import CSV (supabase/functions/_shared/listing-csv.ts,
  * dépôt theresto_app), pour refuser avant l'appel ce que la base refuserait.
  */
-import { normalizeFrenchPhone, validateListingInput } from '@/lib/listings/listingRules';
+import { CUISINE_LABELS, CUISINES, normalizeFrenchPhone, validateListingInput } from '@/lib/listings/listingRules';
 import type { ListingInput } from '@/lib/types/listings';
 
 const base: ListingInput = {
@@ -47,7 +47,15 @@ describe('validateListingInput', () => {
     expect(validateListingInput({ ...base, id: 'abc' })).toEqual({ ok: false, error: 'Fiche introuvable.' });
   });
 
-  it('nom, adresse, position et téléphone obligatoires', () => {
+  it('téléphone facultatif : vide ou absent → null ; rempli, vérifié', () => {
+    for (const phone of ['', '   ', undefined]) {
+      const r = validateListingInput({ ...base, phone: phone as string });
+      expect(r).toEqual({ ok: true, value: expect.objectContaining({ phone_number: null }) });
+    }
+    expect(validateListingInput({ ...base, phone: '12' })).toEqual({ ok: false, error: 'Téléphone invalide.' });
+  });
+
+  it('nom, adresse et position obligatoires ; téléphone invalide refusé', () => {
     expect(validateListingInput({ ...base, name: '  ' }).ok).toBe(false);
     expect(validateListingInput({ ...base, name: 'x'.repeat(121) }).ok).toBe(false);
     expect(validateListingInput({ ...base, address: 'ab' }).ok).toBe(false);
@@ -164,5 +172,22 @@ describe('validateListingInput', () => {
     const cleared = validateListingInput({ ...base, mainPhotoUrl: null, menuFilePath: null });
     expect(cleared.ok && cleared.value.main_photo_url).toBeNull();
     expect(cleared.ok && cleared.value.menu_file_path).toBeNull();
+  });
+});
+
+describe('cuisines', () => {
+  it('quinze cuisines ajoutées, sans doublon (fruits de mer et grill déjà là)', () => {
+    expect(CUISINES).toHaveLength(37);
+    expect(new Set(CUISINES).size).toBe(CUISINES.length);
+    expect(CUISINE_LABELS.latino_américaine).toBe('Latino-américaine');
+    expect(CUISINE_LABELS.moyen_orientale).toBe('Moyen-orientale');
+    expect(CUISINE_LABELS.fruits_de_mer).toBe('Fruits de mer');
+    expect(CUISINE_LABELS.barbecue).toBe('Barbecue');
+    expect(CUISINE_LABELS.grill).toBe('Grill');
+  });
+
+  it('cuisines ajoutées acceptées avec une sous-catégorie existante', () => {
+    const r = validateListingInput({ ...base, cuisines: ['Café', 'latino_américaine', 'française:bistrot'] });
+    expect(r.ok && r.value.cuisine_types).toEqual(['café', 'latino_américaine', 'française:bistrot']);
   });
 });

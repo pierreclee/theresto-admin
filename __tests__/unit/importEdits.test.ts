@@ -26,6 +26,15 @@ describe('prepareImportCsv', () => {
   });
 });
 
+describe('prepareImportCsv sans colonne telephone (facultative)', () => {
+  it('fichier sans téléphone mis au bon format comme les autres', () => {
+    const p = prepareImportCsv('ref;nom;adresse;site_web\nA;Le Quai;12 rue;www.a.fr');
+    expect(p.table).not.toBeNull();
+    expect(p.csv).toBe('ref;nom;adresse;site_web\r\nA;Le Quai;12 rue;https://www.a.fr');
+    expect(p.fixes).toEqual({ site_web: 1 });
+  });
+});
+
 describe('cellAt et setCell', () => {
   const { table } = prepareImportCsv(`${HEADER}\nA;Le Quai;12 rue;0235000001;;12;\n\nB;Le Port;12 rue;0235000002`);
 

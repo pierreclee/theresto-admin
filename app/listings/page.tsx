@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, Flag, Plus, Search, Upload } from 'lucide-react';
+import { AlertTriangle, Flag, ImageDown, Plus, Search, Upload } from 'lucide-react';
 import { Table } from '@/components/shared/Table';
 import { Badge } from '@/components/shared/Badge';
 import { PeriodTabs } from '@/components/shared/StatBars';
@@ -67,6 +67,13 @@ function ListingsContent() {
           >
             <Flag size={15} />
             {pendingRemovals === null ? 'Demandes de retrait' : `Demandes de retrait (${pendingRemovals})`}
+          </Link>
+          <Link
+            href="/listings/photos"
+            className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50"
+          >
+            <ImageDown size={15} />
+            Optimiser les photos
           </Link>
           <Link
             href="/listings/import"
