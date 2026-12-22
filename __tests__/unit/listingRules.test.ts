@@ -47,7 +47,15 @@ describe('validateListingInput', () => {
     expect(validateListingInput({ ...base, id: 'abc' })).toEqual({ ok: false, error: 'Fiche introuvable.' });
   });
 
-  it('nom, adresse, position et téléphone obligatoires', () => {
+  it('téléphone facultatif : vide ou absent → null ; rempli, vérifié', () => {
+    for (const phone of ['', '   ', undefined]) {
+      const r = validateListingInput({ ...base, phone: phone as string });
+      expect(r).toEqual({ ok: true, value: expect.objectContaining({ phone_number: null }) });
+    }
+    expect(validateListingInput({ ...base, phone: '12' })).toEqual({ ok: false, error: 'Téléphone invalide.' });
+  });
+
+  it('nom, adresse et position obligatoires ; téléphone invalide refusé', () => {
     expect(validateListingInput({ ...base, name: '  ' }).ok).toBe(false);
     expect(validateListingInput({ ...base, name: 'x'.repeat(121) }).ok).toBe(false);
     expect(validateListingInput({ ...base, address: 'ab' }).ok).toBe(false);

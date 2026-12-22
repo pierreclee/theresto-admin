@@ -74,6 +74,29 @@ it('suggestion choisie : adresse, position et cuisines envoyées', async () => {
   expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('id');
 });
 
+it('téléphone facultatif : sans astérisque, aide affichée, fiche envoyée sans téléphone', async () => {
+  const onSubmit = jest.fn();
+  render(<ListingForm onSubmit={onSubmit} searchAddress={async () => [suggestion]} />);
+  const phone = screen.getByLabelText('Téléphone');
+  expect(phone).toHaveAccessibleDescription("Laisser vide si le restaurant n'a pas de téléphone.");
+  expect(screen.queryByText(/Téléphone\s*\*/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'Le Petit Bouchon' } });
+  fireEvent.change(screen.getByLabelText('Adresse'), { target: { value: '12 rue du Gros' } });
+  fireEvent.click(await screen.findByRole('button', { name: suggestion.label }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({ name: 'Le Petit Bouchon', phone: '' });
+});
+
+it('fiche existante sans téléphone : champ vide, enregistrée sans téléphone', async () => {
+  const onSubmit = jest.fn();
+  render(<ListingForm initial={listing({ phone_number: null })} restaurantId={RID} onSubmit={onSubmit} searchAddress={async () => []} />);
+  expect(screen.getByLabelText('Téléphone')).toHaveValue('');
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({ phone: '' });
+});
+
 it('erreur de l’enregistrement affichée sous le bouton', async () => {
   const onSubmit = jest.fn().mockRejectedValue(new Error('Référence ou adresse de fiche déjà utilisée.'));
   render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={onSubmit} searchAddress={async () => []} />);

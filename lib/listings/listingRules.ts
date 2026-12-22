@@ -79,8 +79,8 @@ const LINK_LABELS: Record<string, string> = {
 
 /**
  * Objet snake_case pour admin_upsert_listing (contrat de listing_write_row : clé absente =
- * valeur gardée, null ou vide = effacée). Nom, adresse, position, téléphone, e-mail et liens
- * toujours écrits ; type, cuisines, quartier, horaires, notes et fichiers seulement s'ils sont
+ * valeur gardée, null ou vide = effacée). Nom, adresse, position, téléphone (null si vide :
+ * facultatif), e-mail et liens toujours écrits ; type, cuisines, quartier, horaires, notes et fichiers seulement s'ils sont
  * fournis.
  */
 export function validateListingInput(input: ListingInput):
@@ -98,8 +98,10 @@ export function validateListingInput(input: ListingInput):
       || Math.abs(input.latitude) > 90 || Math.abs(input.longitude) > 180) {
     return { ok: false, error: 'Position introuvable : choisissez l\'adresse dans la liste.' };
   }
-  const phone = normalizeFrenchPhone(input.phone ?? '');
-  if (!phone) return { ok: false, error: 'Téléphone invalide.' };
+  // Facultatif : certains restaurants n'ont pas de téléphone (vide → null, effacé en base).
+  const phoneRaw = input.phone?.trim() ?? '';
+  const phone = phoneRaw ? normalizeFrenchPhone(phoneRaw) : null;
+  if (phoneRaw && !phone) return { ok: false, error: 'Téléphone invalide.' };
   const email = input.email?.trim().toLowerCase() || null;
   if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
     return { ok: false, error: 'E-mail invalide.' };

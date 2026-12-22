@@ -5,7 +5,8 @@
 import { parseCsvTable, serializeCsvTable, type CsvTable } from './csvTable';
 import { headerKey, normalizeListingCell, normalizeListingCsv } from './csvNormalize';
 
-const REQUIRED = ['ref', 'nom', 'adresse', 'telephone'];
+// Colonnes obligatoires de listing-csv.ts (telephone est facultatif).
+const REQUIRED = ['ref', 'nom', 'adresse'];
 
 export interface PreparedCsv {
   csv: string;

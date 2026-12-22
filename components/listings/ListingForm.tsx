@@ -46,6 +46,7 @@ function TextField({
   placeholder,
   inputMode,
   autoComplete = 'off',
+  hint,
 }: {
   label: string;
   value: string;
@@ -54,8 +55,11 @@ function TextField({
   placeholder?: string;
   inputMode?: 'text' | 'tel' | 'email' | 'url';
   autoComplete?: string;
+  /** Aide affichée sous le champ, reliée par aria-describedby. */
+  hint?: string;
 }) {
   const id = useId();
+  const hintId = useId();
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="block text-xs font-medium text-gray-600 mb-1.5">{label}</label>
@@ -66,9 +70,11 @@ function TextField({
         inputMode={inputMode}
         autoComplete={autoComplete}
         placeholder={placeholder}
+        aria-describedby={hint ? hintId : undefined}
         onChange={(e) => onChange(e.target.value)}
         className={inputClass}
       />
+      {hint && <p id={hintId} className="mt-1 text-xs text-gray-500">{hint}</p>}
     </div>
   );
 }
@@ -76,7 +82,8 @@ function TextField({
 /**
  * Saisie d'une fiche non partenaire (création ou modification). Les règles sont celles de
  * validateListingInput (puis de la base) : nom, adresse choisie dans les suggestions de la
- * Géoplateforme (position), téléphone obligatoires ; liens https. Photos et carte : déposées
+ * Géoplateforme (position) obligatoires ; téléphone facultatif (certains restaurants n'en ont
+ * pas), vérifié s'il est rempli ; liens https. Photos et carte : déposées
  * seulement une fois la fiche créée (`restaurantId`). `readOnly` : fiche qui n'est plus `listed`.
  */
 export function ListingForm({
@@ -301,7 +308,15 @@ export function ListingForm({
 
         <Section title="Contact">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <TextField label="Téléphone" value={values.phone} onChange={(v) => set('phone', v)} type="tel" inputMode="tel" placeholder="02 35 00 00 00" />
+            <TextField
+              label="Téléphone"
+              value={values.phone}
+              onChange={(v) => set('phone', v)}
+              type="tel"
+              inputMode="tel"
+              placeholder="02 35 00 00 00"
+              hint="Laisser vide si le restaurant n'a pas de téléphone."
+            />
             <TextField label="E-mail" value={values.email} onChange={(v) => set('email', v)} type="email" inputMode="email" />
             <TextField label="Site web" value={values.websiteUrl} onChange={(v) => set('websiteUrl', v)} type="url" inputMode="url" placeholder="https://" />
           </div>
