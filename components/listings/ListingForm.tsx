@@ -13,6 +13,7 @@ import {
 } from '@/lib/listings/listingFormValues';
 import { ADDRESS_MIN_LENGTH, searchAddressGeoplateforme, type AddressSuggestion, type SearchAddress } from '@/lib/listings/addressSearch';
 import type { uploadListingFile } from '@/lib/listings/uploadListingFile';
+import type { prepareListingFile } from '@/lib/listings/compressImage';
 import type { Listing, ListingInput } from '@/lib/types/listings';
 import { ListingFileField } from '@/components/listings/ListingFileField';
 import { OpeningHoursEditor } from '@/components/listings/OpeningHoursEditor';
@@ -92,6 +93,7 @@ export function ListingForm({
   onSubmit,
   searchAddress = searchAddressGeoplateforme,
   upload,
+  prepare,
   submitLabel = 'Enregistrer',
 }: {
   initial?: Listing;
@@ -101,6 +103,8 @@ export function ListingForm({
   onSubmit: (input: ListingInput) => unknown;
   searchAddress?: SearchAddress;
   upload?: typeof uploadListingFile;
+  /** Réduction d'une image avant l'envoi (défaut : prepareListingFile). */
+  prepare?: typeof prepareListingFile;
   submitLabel?: string;
 }) {
   const [values, setValues] = useState<ListingFormValues>(() => (initial ? listingToFormValues(initial) : emptyListingFormValues()));
@@ -347,6 +351,7 @@ export function ListingForm({
               onChange={(v) => set('menuFilePath', v)}
               disabled={readOnly}
               upload={upload}
+              prepare={prepare}
             />
           </div>
         </Section>
@@ -360,6 +365,7 @@ export function ListingForm({
             onChange={(v) => set('mainPhotoUrl', v)}
             disabled={readOnly}
             upload={upload}
+            prepare={prepare}
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {extraPhotos.map((url, i) => (
@@ -372,6 +378,7 @@ export function ListingForm({
                 onChange={(v) => set('photoUrls', v ? extraPhotos.map((x, k) => (k === i ? v : x)) : extraPhotos.filter((_, k) => k !== i))}
                 disabled={readOnly}
                 upload={upload}
+                prepare={prepare}
               />
             ))}
             {restaurantId && !readOnly && extraPhotos.length < MAX_EXTRA_PHOTOS && (
@@ -383,6 +390,7 @@ export function ListingForm({
                 value={null}
                 onChange={(v) => v && set('photoUrls', [...extraPhotos, v])}
                 upload={upload}
+                prepare={prepare}
               />
             )}
           </div>

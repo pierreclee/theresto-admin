@@ -142,6 +142,9 @@ it('« Relevé aujourd’hui » met la date du jour ; une note par source', () =
   expect(screen.getByLabelText('Note TheFork')).toBeInTheDocument();
 });
 
+// Réduction des images testée à part (compressImage.test.ts) : fichier rendu tel quel ici.
+const passThrough = async (file: File) => ({ ok: true as const, file, compressed: false });
+
 it('création : photos et carte déposées seulement après le premier enregistrement', () => {
   render(<ListingForm onSubmit={jest.fn()} searchAddress={async () => []} />);
   expect(screen.getAllByText('Enregistrez d’abord la fiche pour ajouter un fichier.').length).toBeGreaterThanOrEqual(2);
@@ -153,7 +156,7 @@ it('dépôt d’une photo : URL publique rendue au formulaire', async () => {
     ok: true, data: { kind: 'photo', path: `restaurants/${RID}/listing/p.jpg`, publicUrl: 'https://x.supabase.co/p.jpg' },
   });
   const onSubmit = jest.fn();
-  render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={onSubmit} searchAddress={async () => []} upload={upload} />);
+  render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={onSubmit} searchAddress={async () => []} upload={upload} prepare={passThrough} />);
   const file = new File(['x'], 'p.jpg', { type: 'image/jpeg' });
   fireEvent.change(screen.getByLabelText('Photo principale'), { target: { files: [file] } });
   expect(await screen.findByAltText('Photo principale')).toHaveAttribute('src', 'https://x.supabase.co/p.jpg');
@@ -163,9 +166,36 @@ it('dépôt d’une photo : URL publique rendue au formulaire', async () => {
   expect(onSubmit.mock.calls[0][0].mainPhotoUrl).toBe('https://x.supabase.co/p.jpg');
 });
 
+it('photo réduite avant l’envoi : « Préparation de la photo… », fichier réduit déposé', async () => {
+  let finish: (v: { ok: true; file: File; compressed: boolean }) => void = () => {};
+  const prepare = jest.fn(() => new Promise<{ ok: true; file: File; compressed: boolean }>((resolve) => { finish = resolve; }));
+  const upload = jest.fn().mockResolvedValue({
+    ok: true, data: { kind: 'photo', path: `restaurants/${RID}/listing/p.webp`, publicUrl: 'https://x.supabase.co/p.webp' },
+  });
+  render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={jest.fn()} searchAddress={async () => []} upload={upload} prepare={prepare} />);
+  const original = new File(['x'], 'IMG_1.JPG', { type: 'image/jpeg' });
+  fireEvent.change(screen.getByLabelText('Photo principale'), { target: { files: [original] } });
+  expect(await screen.findByText('Préparation de la photo…')).toBeInTheDocument();
+  expect(prepare).toHaveBeenCalledWith(original, 'photo');
+  expect(upload).not.toHaveBeenCalled();
+  const reduced = new File(['y'], 'IMG_1.webp', { type: 'image/webp' });
+  finish({ ok: true, file: reduced, compressed: true });
+  expect(await screen.findByAltText('Photo principale')).toHaveAttribute('src', 'https://x.supabase.co/p.webp');
+  expect(upload).toHaveBeenCalledWith(RID, 'photo', reduced);
+});
+
+it('image illisible (HEIC) : message, rien d’envoyé', async () => {
+  const upload = jest.fn();
+  const prepare = jest.fn().mockResolvedValue({ ok: false, error: 'Format d’image non pris en charge : enregistrez la photo en JPEG ou PNG.' });
+  render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={jest.fn()} searchAddress={async () => []} upload={upload} prepare={prepare} />);
+  fireEvent.change(screen.getByLabelText('Photo principale'), { target: { files: [new File(['x'], 'IMG.HEIC', { type: 'image/heic' })] } });
+  expect(await screen.findByText(/Format d’image non pris en charge/)).toBeInTheDocument();
+  expect(upload).not.toHaveBeenCalled();
+});
+
 it('dépôt refusé : message du serveur affiché', async () => {
   const upload = jest.fn().mockResolvedValue({ ok: false, code: 'invalid-argument', error: 'Format refusé (JPEG, PNG ou WebP, 5 Mo).' });
-  render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={jest.fn()} searchAddress={async () => []} upload={upload} />);
+  render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={jest.fn()} searchAddress={async () => []} upload={upload} prepare={passThrough} />);
   fireEvent.change(screen.getByLabelText('Photo principale'), { target: { files: [new File(['x'], 'p.gif', { type: 'image/gif' })] } });
   expect(await screen.findByText('Format refusé (JPEG, PNG ou WebP, 5 Mo).')).toBeInTheDocument();
 });
@@ -214,7 +244,7 @@ describe('correctifs de relecture', () => {
 
   it('photo déposée sans adresse publique : erreur, rien d’enregistré', async () => {
     const upload = jest.fn().mockResolvedValue({ ok: true, data: { kind: 'photo', path: 'p', publicUrl: null } });
-    render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={jest.fn()} searchAddress={async () => []} upload={upload} />);
+    render(<ListingForm initial={listing()} restaurantId={RID} onSubmit={jest.fn()} searchAddress={async () => []} upload={upload} prepare={passThrough} />);
     fireEvent.change(screen.getByLabelText('Photo principale'), { target: { files: [new File(['x'], 'p.jpg', { type: 'image/jpeg' })] } });
     expect(await screen.findByText(/Adresse de la photo introuvable/)).toBeInTheDocument();
     expect(screen.queryByAltText('Photo principale')).not.toBeInTheDocument();

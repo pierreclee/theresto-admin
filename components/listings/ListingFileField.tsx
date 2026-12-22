@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import { FileText, Upload, X } from 'lucide-react';
 import { uploadListingFile, LISTING_FILE_BUCKETS } from '@/lib/listings/uploadListingFile';
+import { prepareListingFile } from '@/lib/listings/compressImage';
 import { createClient } from '@/lib/supabase/client';
 import type { ListingFileKind } from '@/lib/types/listings';
 
@@ -11,8 +12,8 @@ const ACCEPT: Record<ListingFileKind, string> = {
   menu: 'application/pdf,image/jpeg,image/png,image/webp',
 };
 const HINT: Record<ListingFileKind, string> = {
-  photo: 'JPEG, PNG ou WebP, 5 Mo au plus.',
-  menu: 'PDF, JPEG, PNG ou WebP, 10 Mo au plus.',
+  photo: 'JPEG, PNG ou WebP, 30 Mo au plus : réduite à 1 600 px et convertie avant l’envoi.',
+  menu: 'PDF (10 Mo au plus), ou image JPEG, PNG ou WebP réduite à 2 400 px avant l’envoi.',
 };
 
 /** URL publique d'une carte déposée (bucket public listing-menus), pour l'ouvrir dans un onglet. */
@@ -25,7 +26,9 @@ function defaultMenuUrl(path: string): string {
  * (uploadListingFile : jamais par une Server Action, corps limité sur Vercel). Valeur : URL
  * publique d'une photo, chemin d'une carte. « Retirer » vide la valeur sans supprimer le
  * fichier du bucket (supprimé par le retrait de la fiche, la clôture ou la conservation).
- * Rien n'est cité par la fiche avant « Enregistrer ».
+ * Rien n'est cité par la fiche avant « Enregistrer ». Une image (photo, carte en image) est
+ * d'abord réduite dans le navigateur (prepareListingFile : WebP, sans métadonnées) ; un PDF
+ * part tel quel.
  */
 export function ListingFileField({
   restaurantId,
@@ -35,6 +38,7 @@ export function ListingFileField({
   onChange,
   disabled,
   upload = uploadListingFile,
+  prepare = prepareListingFile,
   menuUrlOf = defaultMenuUrl,
 }: {
   /** Absent (fiche pas encore créée) : dépôt impossible, la fiche n'a pas de dossier. */
@@ -45,20 +49,27 @@ export function ListingFileField({
   onChange: (value: string | null) => void;
   disabled?: boolean;
   upload?: typeof uploadListingFile;
+  prepare?: typeof prepareListingFile;
   menuUrlOf?: (path: string) => string;
 }) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<false | 'preparing' | 'uploading'>(false);
   const [error, setError] = useState('');
   const canUpload = !!restaurantId && !disabled;
 
   const handleFile = async (file: File | undefined) => {
     if (!file || !restaurantId) return;
-    setBusy(true);
+    setBusy('preparing');
     setError('');
     try {
-      const r = await upload(restaurantId, kind, file);
+      const prepared = await prepare(file, kind);
+      if (!prepared.ok) {
+        setError(prepared.error);
+        return;
+      }
+      setBusy('uploading');
+      const r = await upload(restaurantId, kind, prepared.file);
       if (!r.ok) {
         setError(r.error);
         return;
@@ -118,11 +129,13 @@ export function ListingFileField({
         <div>
           <label
             htmlFor={inputId}
-            aria-busy={busy || undefined}
+            aria-busy={busy ? true : undefined}
             className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-dashed border-gray-300 rounded-lg text-gray-600 hover:border-[#FF6B35] hover:text-[#FF6B35] cursor-pointer ${busy ? 'opacity-50 pointer-events-none' : ''}`}
           >
             <Upload size={13} />
-            {busy ? 'Envoi…' : 'Choisir un fichier'}
+            {busy === 'preparing'
+              ? (kind === 'photo' ? 'Préparation de la photo…' : 'Préparation du fichier…')
+              : busy ? 'Envoi…' : 'Choisir un fichier'}
           </label>
           <input
             id={inputId}
@@ -131,7 +144,7 @@ export function ListingFileField({
             accept={ACCEPT[kind]}
             className="sr-only"
             aria-label={label}
-            disabled={busy}
+            disabled={!!busy}
             onChange={(e) => handleFile(e.target.files?.[0])}
           />
           <p className="text-[11px] text-gray-400 mt-1">{HINT[kind]}</p>
