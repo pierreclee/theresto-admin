@@ -38,8 +38,10 @@ beforeEach(() => {
   verify.mockResolvedValue(undefined);
 });
 
-function addFile(name = 'carte.pdf', type = 'application/pdf') {
-  fireEvent.change(screen.getByLabelText('Fichiers de la carte'), { target: { files: [new File(['%PDF'], name, { type })] } });
+async function addFile(name = 'carte.pdf', type = 'application/pdf') {
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Fichiers de la carte'), { target: { files: [new File(['%PDF'], name, { type })] } });
+  });
 }
 
 async function readWithCode() {
@@ -49,11 +51,11 @@ async function readWithCode() {
   await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Lire la carte' })); });
 }
 
-it('rappel de l’ordre du bouton Menu ; « Lire la carte » désactivé sans fichier ou avec un format refusé', () => {
+it('rappel de l’ordre du bouton Menu ; « Lire la carte » désactivé sans fichier ou avec un format refusé', async () => {
   render(<ListingMenuImport restaurantId="r-1" hasTheRestoMenu={false} />);
   expect(screen.getByText(MENU_ORDER_REMINDER)).toBeTruthy();
   expect((screen.getByRole('button', { name: 'Lire la carte' }) as HTMLButtonElement).disabled).toBe(true);
-  addFile('a.gif', 'image/gif');
+  await addFile('a.gif', 'image/gif');
   expect(screen.getByRole('alert').textContent).toMatch(/formats acceptés/);
   expect((screen.getByRole('button', { name: 'Lire la carte' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('button', { name: 'Retirer la carte' })).toBeNull();
@@ -63,7 +65,7 @@ it('lecture après le code, relecture puis publication de la charge', async () =
   readMenu.mockResolvedValue({ ok: true, data: { draft: DRAFT } });
   saveMenu.mockResolvedValue({ menuId: 'm-1' });
   render(<ListingMenuImport restaurantId="r-1" hasTheRestoMenu={false} />);
-  addFile();
+  await addFile();
   await readWithCode();
   expect(verify).toHaveBeenCalledWith('123456');
   expect(readMenu).toHaveBeenCalledWith('r-1', [expect.any(File)]);
@@ -90,7 +92,7 @@ it('lecture après le code, relecture puis publication de la charge', async () =
 it('refus de la lecture (plafond du jour) : message dans la fenêtre, aucun brouillon', async () => {
   readMenu.mockResolvedValue({ ok: false, code: 'resource-exhausted', error: "Limite de lectures de cartes atteinte pour aujourd'hui." });
   render(<ListingMenuImport restaurantId="r-1" hasTheRestoMenu={false} />);
-  addFile();
+  await addFile();
   await readWithCode();
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("Limite de lectures de cartes atteinte pour aujourd'hui."));
   expect(screen.queryByRole('button', { name: 'Publier la carte' })).toBeNull();
@@ -99,7 +101,7 @@ it('refus de la lecture (plafond du jour) : message dans la fenêtre, aucun brou
 it('code invalide : rien n’est envoyé', async () => {
   verify.mockRejectedValue(new Error('Code de vérification invalide'));
   render(<ListingMenuImport restaurantId="r-1" hasTheRestoMenu={false} />);
-  addFile();
+  await addFile();
   await readWithCode();
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Code de vérification invalide'));
   expect(readMenu).not.toHaveBeenCalled();
