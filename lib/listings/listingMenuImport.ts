@@ -9,11 +9,14 @@
 
 import { invokeEdgeFunctionFromBrowser } from '@/lib/supabase/invokeFunctionFromBrowser';
 import type { EdgeFunctionResult } from '@/lib/supabase/edgeFunctionResult';
+import { compressImage } from '@/lib/listings/compressImage';
 
 export const MENU_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
 export const MENU_MAX_FILES = 10;
 export const MENU_MAX_BYTES = 10 * 1024 * 1024;
-export const MENU_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// Anthropic refuse une image de plus de 5 Mo une fois encodée en base64 (+33 %) : 3,5 Mo
+// avant encodage au plus. Les photos sont réduites avant (prepareMenuFiles), elles passent.
+export const MENU_MAX_IMAGE_BYTES = 3.5 * 1024 * 1024;
 export const MENU_FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp';
 
 /** Mêmes bornes que l'Edge Function, vérifiées avant l'envoi ; null si les fichiers conviennent. */
@@ -24,10 +27,28 @@ export function menuFilesProblem(files: { name: string; type: string; size: numb
   for (const [i, f] of files.entries()) {
     const type = f.type === 'image/jpg' ? 'image/jpeg' : f.type;
     if (!(MENU_FILE_TYPES as readonly string[]).includes(type)) return `Fichier ${i + 1} : formats acceptés PDF, JPEG, PNG ou WebP.`;
-    if (type !== 'application/pdf' && f.size > MENU_MAX_IMAGE_BYTES) return `Fichier ${i + 1} : photo trop lourde (5 Mo au plus).`;
+    if (type !== 'application/pdf' && f.size > MENU_MAX_IMAGE_BYTES) return `Fichier ${i + 1} : photo trop lourde (3,5 Mo au plus).`;
     total += f.size;
   }
   return total > MENU_MAX_BYTES ? 'Fichiers trop lourds : 10 Mo au plus en tout.' : null;
+}
+
+/**
+ * Photos de la carte réduites avant la lecture (2 400 px au plus, WebP ou JPEG, métadonnées
+ * retirées) : une photo de téléphone dépasse souvent la limite d'Anthropic. Un PDF passe tel quel.
+ */
+export async function prepareMenuFiles(files: File[]): Promise<{ files: File[]; errors: string[] }> {
+  const out: File[] = [];
+  const errors: string[] = [];
+  for (const f of files) {
+    const type = f.type === 'image/jpg' ? 'image/jpeg' : f.type;
+    // PDF tel quel ; format refusé laissé à menuFilesProblem, qui le signale.
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) { out.push(f); continue; }
+    const prepared = await compressImage(f, 'menu');
+    if (prepared.ok) out.push(prepared.file);
+    else errors.push(`${f.name} : ${prepared.error}`);
+  }
+  return { files: out, errors };
 }
 
 /** Contenu d'un fichier en base64 (sans le préfixe « data: »). */

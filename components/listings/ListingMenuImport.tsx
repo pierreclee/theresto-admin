@@ -14,7 +14,7 @@ import { ListingTotpModal } from '@/components/listings/ListingTotpModal';
 import { useDeleteListingMenu, useSaveListingMenu } from '@/lib/hooks/useListings';
 import { actionErrorMessage } from '@/lib/api/actionResult';
 import { verifyTotpCode } from '@/lib/auth/verifyTotp';
-import { MENU_FILE_ACCEPT, menuFilesProblem, readListingMenu } from '@/lib/listings/listingMenuImport';
+import { MENU_FILE_ACCEPT, menuFilesProblem, prepareMenuFiles, readListingMenu } from '@/lib/listings/listingMenuImport';
 import {
   draftProblems, formatPriceInput, parseMenuDraft, toImportPayload,
   type DraftGroup, type EditableDish, type EditableDraft,
@@ -52,10 +52,20 @@ export function ListingMenuImport({
   const filesProblem = files.length > 0 ? menuFilesProblem(files) : null;
   const problems = draft ? draftProblems(draft) : [];
 
-  const addFiles = (list: FileList | null) => {
-    if (!list) return;
-    setFiles((prev) => [...prev, ...Array.from(list)]);
+  const [preparing, setPreparing] = useState(false);
+  const addFiles = async (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    const picked = Array.from(list);
     if (inputRef.current) inputRef.current.value = '';
+    setPreparing(true);
+    setError('');
+    try {
+      const prepared = await prepareMenuFiles(picked);
+      setFiles((prev) => [...prev, ...prepared.files]);
+      if (prepared.errors.length) setError(prepared.errors.join(' '));
+    } finally {
+      setPreparing(false);
+    }
   };
 
   const updateDish = (ci: number, di: number, patch: Partial<EditableDish>) => setDraft((d) => d && ({
@@ -103,7 +113,7 @@ export function ListingMenuImport({
       {!draft && (
         <div className="space-y-3">
           <p className="text-xs text-gray-500">
-            PDF, JPEG, PNG ou WebP : 10 fichiers et 10 Mo au plus en tout, 5 Mo par photo. Lus par Claude (Anthropic),
+            PDF, JPEG, PNG ou WebP : 10 fichiers et 10 Mo au plus en tout ; les photos sont réduites avant la lecture. Lus par Claude (Anthropic),
             rien n’est gardé. La carte lue remplacera la carte TheResto actuelle après votre relecture.
           </p>
           <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
@@ -116,9 +126,10 @@ export function ListingMenuImport({
               accept={MENU_FILE_ACCEPT}
               aria-label="Fichiers de la carte"
               className="sr-only"
-              onChange={(e) => addFiles(e.target.files)}
+              onChange={(e) => { void addFiles(e.target.files); }}
             />
           </label>
+          {preparing && <p className="text-xs text-gray-500" role="status">Préparation des photos…</p>}
           {files.length > 0 && (
             <ul aria-label="Fichiers choisis" className="space-y-1">
               {files.map((f, i) => (
@@ -141,9 +152,10 @@ export function ListingMenuImport({
             </ul>
           )}
           {filesProblem && <p role="alert" className="text-xs text-red-600">{filesProblem}</p>}
+          {!draft && error && <p role="alert" className="text-xs text-red-600">{error}</p>}
           <button
             type="button"
-            disabled={files.length === 0 || !!filesProblem}
+            disabled={files.length === 0 || !!filesProblem || preparing}
             onClick={() => setDialog('read')}
             className="px-4 py-2 text-sm font-medium text-white bg-[#FF6B35] hover:bg-[#e85d2a] rounded-lg disabled:opacity-40"
           >
