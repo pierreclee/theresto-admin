@@ -5,9 +5,13 @@
 // de 100 par jour de la plateforme), relecture (nom, prix, description, suppression d'une ligne),
 // puis publication par admin_import_listing_menu (remplace la carte TheResto précédente, active).
 // Les fichiers partent du navigateur vers l'Edge Function, jamais par une action serveur.
+// Second parcours, sans lecture automatique : l'admin copie les consignes (menuImportPrompt.ts),
+// les donne à Claude avec les photos, puis colle la réponse JSON ; elle est nettoyée comme par
+// l'Edge Function (pastedMenuDraft.ts) puis ouverte dans la même relecture. Aucun code TOTP pour
+// coller (rien n'est écrit) ; la publication reste la même.
 
 import { useRef, useState } from 'react';
-import { BookOpen, FileText, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, ClipboardCopy, FileText, Trash2, Upload, X } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { useToast } from '@/components/shared/Toaster';
 import { ListingTotpModal } from '@/components/listings/ListingTotpModal';
@@ -19,8 +23,11 @@ import {
   draftProblems, formatPriceInput, parseMenuDraft, toImportPayload,
   type DraftGroup, type EditableDish, type EditableDraft,
 } from '@/lib/listings/listingMenuDraft';
+import { MENU_IMPORT_COPY_PROMPT } from '@/lib/listings/menuImportPrompt';
+import { parsePastedMenu } from '@/lib/listings/pastedMenuDraft';
 
 export const MENU_ORDER_REMINDER = 'Ordre du bouton Menu : carte TheResto, puis fichier, puis lien.';
+export const PASTE_HELP = 'Donnez ces consignes et les photos de la carte à Claude, puis collez sa réponse ci-dessous.';
 
 const inputClass = 'w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/20';
 const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} Mo` : `${Math.ceil(bytes / 1024)} Ko`);
@@ -44,6 +51,9 @@ export function ListingMenuImport({
   const [draft, setDraft] = useState<EditableDraft | null>(null);
   const [dialog, setDialog] = useState<'read' | 'delete' | null>(null);
   const [error, setError] = useState('');
+  const [mode, setMode] = useState<'files' | 'paste'>('files');
+  const [pasted, setPasted] = useState('');
+  const [pasteError, setPasteError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const save = useSaveListingMenu();
   const remove = useDeleteListingMenu();
@@ -75,6 +85,23 @@ export function ListingMenuImport({
     })),
   }));
 
+  const copyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(MENU_IMPORT_COPY_PROMPT);
+      toast('Consignes copiées');
+    } catch {
+      toast('Copie impossible : ouvrez « Voir les consignes » et copiez-les à la main.', 'error');
+    }
+  };
+
+  const openPasted = () => {
+    const result = parsePastedMenu(pasted);
+    if (!result.ok) { setPasteError(result.error); return; }
+    setPasteError('');
+    setError('');
+    setDraft(result.draft);
+  };
+
   const publish = async () => {
     if (!draft || problems.length > 0) return;
     setError('');
@@ -82,6 +109,7 @@ export function ListingMenuImport({
       await save.mutateAsync({ id: restaurantId, menu: toImportPayload(draft) });
       setDraft(null);
       setFiles([]);
+      setPasted('');
       toast('Carte publiée');
     } catch (e) {
       setError(actionErrorMessage(e, 'Publication impossible. Réessayez.'));
@@ -94,7 +122,7 @@ export function ListingMenuImport({
         <div>
           <h3 id="listing-menu-import-title" className="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
             <BookOpen size={15} className="text-[#FF6B35]" />
-            Carte TheResto (lecture de photos ou d’un PDF)
+            Carte TheResto
           </h3>
           <p className="text-xs text-gray-500 mt-0.5">{MENU_ORDER_REMINDER}</p>
         </div>
@@ -111,7 +139,69 @@ export function ListingMenuImport({
       </div>
 
       {!draft && (
-        <div className="space-y-3">
+        <div role="tablist" aria-label="Façon de lire la carte" className="flex flex-wrap gap-1 border-b border-gray-100">
+          {([['files', 'Lecture de photos ou d’un PDF'], ['paste', 'Sans lecture automatique (copier-coller)']] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={mode === value}
+              onClick={() => setMode(value)}
+              className={`px-3 py-1.5 text-xs font-medium -mb-px border-b-2 ${mode === value ? 'border-[#FF6B35] text-[#FF6B35]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!draft && mode === 'paste' && (
+        <div role="tabpanel" aria-label="Sans lecture automatique (copier-coller)" className="space-y-3">
+          <p className="text-xs text-gray-500">{PASTE_HELP}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => { void copyPrompt(); }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50"
+            >
+              <ClipboardCopy size={13} />
+              Copier les consignes
+            </button>
+          </div>
+          <details className="text-xs text-gray-600">
+            <summary className="cursor-pointer text-[#FF6B35] hover:underline w-fit">Voir les consignes</summary>
+            <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words bg-gray-50 border border-gray-100 rounded-lg p-3 font-mono text-[11px] text-gray-700">
+              {MENU_IMPORT_COPY_PROMPT}
+            </pre>
+          </details>
+          <label className="block text-xs font-medium text-gray-600">
+            Réponse JSON
+            <textarea
+              value={pasted}
+              rows={8}
+              spellCheck={false}
+              onChange={(e) => { setPasted(e.target.value); setPasteError(''); }}
+              placeholder='{ "menuName": "Carte", "noMenuFound": false, "categories": [ … ], "fixedMenus": [ … ] }'
+              className={`${inputClass} mt-1 font-mono text-xs`}
+            />
+          </label>
+          {pasteError && <p role="alert" className="text-xs text-red-600">{pasteError}</p>}
+          <button
+            type="button"
+            disabled={!pasted.trim()}
+            onClick={openPasted}
+            className="px-4 py-2 text-sm font-medium text-white bg-[#FF6B35] hover:bg-[#e85d2a] rounded-lg disabled:opacity-40"
+          >
+            Ouvrir dans la relecture
+          </button>
+          <p className="text-xs text-gray-500">
+            Rien n’est enregistré avant « Publier la carte », qui remplace la carte TheResto actuelle.
+          </p>
+        </div>
+      )}
+
+      {!draft && mode === 'files' && (
+        <div role="tabpanel" aria-label="Lecture de photos ou d’un PDF" className="space-y-3">
           <p className="text-xs text-gray-500">
             PDF, JPEG, PNG ou WebP : 10 fichiers et 10 Mo au plus en tout ; les photos sont réduites avant la lecture. Lus par Claude (Anthropic),
             rien n’est gardé. La carte lue remplacera la carte TheResto actuelle après votre relecture.
